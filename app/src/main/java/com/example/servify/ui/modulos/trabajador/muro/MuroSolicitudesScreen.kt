@@ -57,7 +57,6 @@ fun MuroSolicitudesScreen(
     val contratacionesDirectas = viewModel.contratacionesDirectas
 
     var categoriaSeleccionada by remember { mutableStateOf("Todas") }
-    var estaDisponible by remember { mutableStateOf(true) }
     var mostrarModalDirectas by remember { mutableStateOf(false) }
 
     // Estados para el diálogo de rechazo/eliminación con motivo
@@ -222,43 +221,13 @@ fun MuroSolicitudesScreen(
                         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                     ) {
                         Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    tituloPeriodo,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ServifyBlueLight,
-                                    letterSpacing = 0.5.sp
-                                )
-                                Surface(
-                                    color = if (estaDisponible) ServifyOnlineGreen.copy(alpha = 0.2f) else Color(0xFF334155),
-                                    shape = RoundedCornerShape(20.dp),
-                                    modifier = Modifier.clickable { estaDisponible = !estaDisponible }
-                                ) {
-                                    Row(
-                                        Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Box(
-                                            Modifier
-                                                .size(8.dp)
-                                                .clip(CircleShape)
-                                                .background(if (estaDisponible) ServifyOnlineGreen else ServifyTextMuted)
-                                        )
-                                        Text(
-                                            if (estaDisponible) "Disponible" else "Ocupado",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color.White
-                                        )
-                                    }
-                                }
-                            }
+                            Text(
+                                tituloPeriodo,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ServifyBlueLight,
+                                letterSpacing = 0.5.sp
+                            )
 
                             Spacer(modifier = Modifier.height(10.dp))
 
