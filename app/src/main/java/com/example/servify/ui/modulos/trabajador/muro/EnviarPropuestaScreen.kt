@@ -76,6 +76,7 @@ fun EnviarPropuestaScreen(
     }
 
     Scaffold(
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.ime),
         topBar = {
             TopAppBar(
                 title = {
@@ -99,8 +100,13 @@ fun EnviarPropuestaScreen(
             )
         },
         bottomBar = {
-            Surface(shadowElevation = 10.dp, color = ServifySurface) {
-                Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Surface(shadowElevation = 10.dp, color = ServifySurface, modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
                     Button(
                         onClick = {
                             val monto = precioEstimado.replace(",", ".").toDoubleOrNull()
@@ -134,6 +140,7 @@ fun EnviarPropuestaScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
                 .verticalScroll(scrollState)
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)

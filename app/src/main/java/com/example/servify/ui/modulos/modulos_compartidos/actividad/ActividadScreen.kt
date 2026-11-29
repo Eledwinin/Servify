@@ -10,10 +10,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,6 +31,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.servify.data.SessionManager
 import com.example.servify.data.model.MiPostulacion
+import com.example.servify.ui.componentes.feedback.ServifyPullToRefreshBox
 import com.example.servify.ui.componentes.navegacion.TopBarConMenu
 import com.example.servify.ui.modulos.cliente.contratacion.MisSolicitudesContenido
 import com.example.servify.ui.navigation.Rutas
@@ -95,7 +95,11 @@ fun ActividadScreen(
         },
         containerColor = ServifyBackground
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
             if (esTecnico) {
                 PostulacionesTecnico(navController, viewModel)
             } else {
@@ -127,6 +131,25 @@ private fun esPostulacionDeHistorial(p: MiPostulacion): Boolean {
     return estPost in ESTADOS_HISTORIAL_POSTULACION || estSol in ESTADOS_HISTORIAL_SOLICITUD
 }
 
+private data class OpcionFiltroTecnico(
+    val clave: String,
+    val etiqueta: String
+)
+
+private val FILTROS_TECNICO_EN_CURSO = listOf(
+    OpcionFiltroTecnico("TODAS", "Todas"),
+    OpcionFiltroTecnico("EN_REVISION", "En revisión"),
+    OpcionFiltroTecnico("EN_PROGRESO", "En progreso"),
+    OpcionFiltroTecnico("POR_CERRAR", "Por cerrar")
+)
+
+private val FILTROS_TECNICO_HISTORIAL = listOf(
+    OpcionFiltroTecnico("TODAS", "Todas"),
+    OpcionFiltroTecnico("COMPLETADO", "Completados"),
+    OpcionFiltroTecnico("CANCELADO_O_RECHAZADO", "Canceladas / No sel.")
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PostulacionesTecnico(
     navController: NavController,
@@ -134,6 +157,11 @@ private fun PostulacionesTecnico(
 ) {
     val context = LocalContext.current
     var pestañaSeleccionada by remember { mutableStateOf(0) } // 0 = En Curso, 1 = Historial
+    var filtroEstado by remember { mutableStateOf("TODAS") }
+
+    LaunchedEffect(pestañaSeleccionada) {
+        filtroEstado = "TODAS"
+    }
 
     val postulacionesHistorial = remember(viewModel.postulaciones) {
         viewModel.postulaciones.filter { esPostulacionDeHistorial(it) }
@@ -143,209 +171,262 @@ private fun PostulacionesTecnico(
         viewModel.postulaciones.filter { !esPostulacionDeHistorial(it) }
     }
 
-    val listaActual = if (pestañaSeleccionada == 0) postulacionesEnCurso else postulacionesHistorial
+    val basePestana = if (pestañaSeleccionada == 0) postulacionesEnCurso else postulacionesHistorial
+
+    val listaActual = remember(basePestana, filtroEstado) {
+        if (filtroEstado == "TODAS") {
+            basePestana
+        } else {
+            basePestana.filter { p ->
+                val estPost = p.estado.lowercase()
+                val estSol = p.estadoSolicitud?.lowercase().orEmpty()
+                when (filtroEstado) {
+                    "EN_REVISION" -> estPost != "aceptada" && estSol != "esperando_pago"
+                    "EN_PROGRESO" -> estPost == "aceptada" && estSol != "esperando_pago"
+                    "POR_CERRAR" -> estSol == "esperando_pago"
+                    "COMPLETADO" -> estSol in ESTADOS_COMPLETADO || estPost in ESTADOS_COMPLETADO
+                    "CANCELADO_O_RECHAZADO" -> estSol in ESTADOS_CANCELADO ||
+                            estPost == "cancelada" ||
+                            estPost == "rechazada"
+                    else -> true
+                }
+            }
+        }
+    }
+
+    val opcionesFiltroActual = if (pestañaSeleccionada == 0) {
+        FILTROS_TECNICO_EN_CURSO
+    } else {
+        FILTROS_TECNICO_HISTORIAL
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-        Row(
+        TabRow(
+            selectedTabIndex = pestañaSeleccionada,
+            containerColor = ServifyInputBackground,
+            contentColor = ServifyBluePrimary,
+            indicator = {},
+            divider = {},
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(RoundedCornerShape(24.dp))
+        ) {
+            Tab(
+                selected = pestañaSeleccionada == 0,
+                onClick = {
+                    pestañaSeleccionada = 0
+                    viewModel.cargarPostulaciones(context)
+                },
+                modifier = Modifier
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(if (pestañaSeleccionada == 0) ServifySurface else Color.Transparent),
+                text = {
+                    Text(
+                        "En Curso",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = if (pestañaSeleccionada == 0) ServifyBlueLight else ServifyTextMuted
+                    )
+                }
+            )
+            Tab(
+                selected = pestañaSeleccionada == 1,
+                onClick = {
+                    pestañaSeleccionada = 1
+                    viewModel.cargarPostulaciones(context)
+                },
+                modifier = Modifier
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(if (pestañaSeleccionada == 1) ServifySurface else Color.Transparent),
+                text = {
+                    Text(
+                        "Historial",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = if (pestañaSeleccionada == 1) ServifyBlueLight else ServifyTextMuted
+                    )
+                }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        LazyRow(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            TabRow(
-                selectedTabIndex = pestañaSeleccionada,
-                containerColor = ServifyInputBackground,
-                contentColor = ServifyBluePrimary,
-                indicator = {},
-                divider = {},
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(24.dp))
-            ) {
-                Tab(
-                    selected = pestañaSeleccionada == 0,
-                    onClick = {
-                        pestañaSeleccionada = 0
-                        viewModel.cargarPostulaciones(context)
-                    },
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(if (pestañaSeleccionada == 0) ServifySurface else Color.Transparent),
-                    text = {
+            items(opcionesFiltroActual, key = { it.clave }) { opcion ->
+                val seleccionado = filtroEstado == opcion.clave
+                FilterChip(
+                    selected = seleccionado,
+                    onClick = { filtroEstado = opcion.clave },
+                    label = {
                         Text(
-                            "En Curso",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            color = if (pestañaSeleccionada == 0) ServifyBlueLight else ServifyTextMuted
+                            text = opcion.etiqueta,
+                            fontSize = 12.sp,
+                            fontWeight = if (seleccionado) FontWeight.Bold else FontWeight.Medium
                         )
-                    }
-                )
-                Tab(
-                    selected = pestañaSeleccionada == 1,
-                    onClick = {
-                        pestañaSeleccionada = 1
-                        viewModel.cargarPostulaciones(context)
                     },
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(if (pestañaSeleccionada == 1) ServifySurface else Color.Transparent),
-                    text = {
-                        Text(
-                            "Historial",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            color = if (pestañaSeleccionada == 1) ServifyBlueLight else ServifyTextMuted
-                        )
-                    }
-                )
-            }
-
-            IconButton(
-                onClick = { viewModel.cargarPostulaciones(context) },
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(ServifySurface)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = "Actualizar lista",
-                    tint = ServifyBlueLight
+                    shape = RoundedCornerShape(20.dp),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = seleccionado,
+                        borderColor = ServifyBluePrimary.copy(alpha = 0.55f),
+                        selectedBorderColor = ServifyBlueLight
+                    ),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = ServifyBluePrimary,
+                        selectedLabelColor = Color.White,
+                        containerColor = ServifySurface,
+                        labelColor = ServifyTextTitle
+                    )
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ServifyPullToRefreshBox(
+            isRefreshing = viewModel.isRefreshing,
+            onRefresh = { viewModel.refrescarPostulaciones(context) },
+            modifier = Modifier.fillMaxSize()
         ) {
-            if (viewModel.isLoading && viewModel.postulaciones.isEmpty()) {
-                item {
-                    Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = ServifyBluePrimary)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(bottom = 24.dp)
+            ) {
+                if (viewModel.isLoading && viewModel.postulaciones.isEmpty()) {
+                    item {
+                        Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = ServifyBluePrimary)
+                        }
                     }
-                }
-            } else if (listaActual.isEmpty()) {
-                item {
-                    Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = if (pestañaSeleccionada == 0) "No tienes trabajos en curso" else "No hay historial de trabajos",
-                            color = ServifyTextMuted,
-                            fontSize = 14.sp
-                        )
+                } else if (listaActual.isEmpty()) {
+                    item {
+                        Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = when {
+                                    filtroEstado != "TODAS" -> "No hay trabajos con ese estado"
+                                    pestañaSeleccionada == 0 -> "No tienes trabajos en curso"
+                                    else -> "No hay historial de trabajos"
+                                },
+                                color = ServifyTextMuted,
+                                fontSize = 14.sp
+                            )
+                        }
                     }
-                }
-            } else {
-                items(listaActual, key = { it.id }) { p ->
-                    val estPost = p.estado.lowercase()
-                    val estSol = p.estadoSolicitud?.lowercase().orEmpty()
-                    val estaCompletado = estSol in ESTADOS_COMPLETADO || estPost in ESTADOS_COMPLETADO
-                    val estaCancelado = estSol in ESTADOS_CANCELADO || estPost == "cancelada"
+                } else {
+                    items(listaActual, key = { it.id }) { p ->
+                        val estPost = p.estado.lowercase()
+                        val estSol = p.estadoSolicitud?.lowercase().orEmpty()
+                        val estaCompletado = estSol in ESTADOS_COMPLETADO || estPost in ESTADOS_COMPLETADO
+                        val estaCancelado = estSol in ESTADOS_CANCELADO || estPost == "cancelada"
 
-                    val (textoEstado, fondoEstado, colorTextoEstado) = when {
-                        estaCompletado -> Triple("COMPLETADO", ServifyCianSoft, ServifyBluePrimary)
-                        estaCancelado -> Triple("CANCELADA", ServifyDangerBg, ServifyDanger)
-                        estPost == "rechazada" -> Triple("NO SELECCIONADA", ServifyDangerBg, ServifyDanger)
-                        estSol == "esperando_pago" -> Triple("ESPERANDO PAGO", ServifyPendingBg, ServifyPendingText)
-                        estPost == "aceptada" -> Triple("EN PROGRESO", ServifyCianSoft, ServifyBluePrimary)
-                        else -> Triple("EN REVISIÓN", ServifyPendingBg, ServifyPendingText)
-                    }
+                        val (textoEstado, fondoEstado, colorTextoEstado) = when {
+                            estaCompletado -> Triple("COMPLETADO", ServifyCianSoft, ServifyBluePrimary)
+                            estaCancelado -> Triple("CANCELADA", ServifyDangerBg, ServifyDanger)
+                            estPost == "rechazada" -> Triple("NO SELECCIONADA", ServifyDangerBg, ServifyDanger)
+                            estSol == "esperando_pago" -> Triple("ESPERANDO PAGO", ServifyPendingBg, ServifyPendingText)
+                            estPost == "aceptada" -> Triple("EN PROGRESO", ServifyCianSoft, ServifyBluePrimary)
+                            else -> Triple("EN REVISIÓN", ServifyPendingBg, ServifyPendingText)
+                        }
 
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                navController.navigate("detalle_averia/${p.solicitudId}")
-                            },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = ServifySurface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                    ) {
-                        Column(
+                        Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                .clickable {
+                                    navController.navigate("detalle_averia/${p.solicitudId}")
+                                },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = ServifySurface),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Surface(
-                                    color = ServifyInputBackground,
-                                    shape = RoundedCornerShape(8.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = p.categoriaNombre.uppercase(),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = ServifyTextMuted
-                                    )
-                                }
-                                Surface(
-                                    color = fondoEstado,
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Text(
-                                        text = textoEstado,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = colorTextoEstado
-                                    )
-                                }
-                            }
-
-                            Text(
-                                text = p.titulo,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = ServifyTextTitle
-                            )
-
-                            Text(
-                                text = "Tu propuesta: $%.2f".format(p.montoPropuesto),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = ServifyTextMuted
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                if (estPost == "aceptada" && !estaCompletado && !estaCancelado && p.conversacionId != null) {
-                                    Button(
-                                        onClick = { navController.navigate(Rutas.Chat.crearRuta(p.conversacionId, "Cliente")) },
-                                        modifier = Modifier.weight(1f).height(42.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = ServifyBluePrimary)
+                                    Surface(
+                                        color = ServifyInputBackground,
+                                        shape = RoundedCornerShape(8.dp)
                                     ) {
-                                        Text("Ir al chat", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 13.sp)
+                                        Text(
+                                            text = p.categoriaNombre.uppercase(),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = ServifyTextMuted
+                                        )
+                                    }
+                                    Surface(
+                                        color = fondoEstado,
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = textoEstado,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colorTextoEstado
+                                        )
                                     }
                                 }
 
-                                OutlinedButton(
-                                    onClick = { navController.navigate("detalle_averia/${p.solicitudId}") },
-                                    modifier = Modifier.weight(1f).height(42.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = ServifyInputBackground,
-                                        contentColor = ServifyBlueLight
-                                    ),
-                                    border = null
+                                Text(
+                                    text = p.titulo,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ServifyTextTitle
+                                )
+
+                                Text(
+                                    text = "Tu propuesta: $%.2f".format(p.montoPropuesto),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = ServifyTextMuted
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Text("Ver detalles ›", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    if (estPost == "aceptada" && !estaCompletado && !estaCancelado && p.conversacionId != null) {
+                                        Button(
+                                            onClick = { navController.navigate(Rutas.Chat.crearRuta(p.conversacionId, "Cliente")) },
+                                            modifier = Modifier.weight(1f).height(42.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = ServifyBluePrimary)
+                                        ) {
+                                            Text("Ir al chat", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 13.sp)
+                                        }
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = { navController.navigate("detalle_averia/${p.solicitudId}") },
+                                        modifier = Modifier.weight(1f).height(42.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = ServifyInputBackground,
+                                            contentColor = ServifyBlueLight
+                                        ),
+                                        border = null
+                                    ) {
+                                        Text("Ver detalles ›", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    }
                                 }
                             }
                         }

@@ -8,7 +8,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.servify.data.SessionManager
 import com.example.servify.data.api.RetrofitClient
-import com.example.servify.data.model.CancelarSolicitudRequest
 import com.example.servify.data.model.MiSolicitud
 import com.example.servify.data.repository.SolicitudesRepository
 import kotlinx.coroutines.Dispatchers
@@ -20,9 +19,9 @@ class MisSolicitudesViewModel(
 ) : ViewModel() {
     var solicitudes by mutableStateOf<List<MiSolicitud>>(emptyList())
     var isLoading by mutableStateOf(false)
+    var isRefreshing by mutableStateOf(false)
+        private set
     var mensajeError by mutableStateOf<String?>(null)
-    var mensajeExito by mutableStateOf<String?>(null)
-    var cancelandoSolicitud by mutableStateOf(false)
 
     // ==========================================
     // ESTADOS PARA CIERRE DE SERVICIO Y CÓDIGO QR
@@ -68,33 +67,30 @@ class MisSolicitudesViewModel(
         }
     }
 
-    fun cancelarSolicitud(solicitudId: Int, motivo: String) {
-        val token = SessionManager.token ?: run {
-            mensajeError = "Sesión no válida"
-            return
-        }
-
+    fun refrescar() {
+        if (isRefreshing) return
+        val token = SessionManager.token ?: return
         viewModelScope.launch {
-            cancelandoSolicitud = true
+            isRefreshing = true
             try {
-                val res = withContext(Dispatchers.IO) {
-                    RetrofitClient.instance.cancelarSolicitudCliente(
-                        token = "Bearer $token",
-                        id = solicitudId,
-                        body = CancelarSolicitudRequest(motivo = motivo.trim())
-                    )
+                val (resultado, errorTexto, codigo) = withContext(Dispatchers.IO) {
+                    val res = RetrofitClient.instance.obtenerMisSolicitudes("Bearer $token")
+                    if (res.isSuccessful) {
+                        Triple(res.body() ?: emptyList(), null, res.code())
+                    } else {
+                        val err = res.errorBody()?.string()
+                        Triple(emptyList<MiSolicitud>(), err, res.code())
+                    }
                 }
-                if (res.isSuccessful) {
-                    mensajeExito = "Solicitud cancelada y reportada al administrador"
-                    cargar()
+                if (errorTexto == null) {
+                    solicitudes = resultado
                 } else {
-                    mensajeError = "No se pudo cancelar la solicitud (${res.code()})"
+                    Log.e("MIS_SOL", "Error refrescando $codigo: $errorTexto")
                 }
             } catch (e: Exception) {
-                Log.e("MIS_SOL", "Error al cancelar solicitud: ${e.message}", e)
-                mensajeError = "Error de conexión: ${e.message}"
+                Log.e("MIS_SOL", "Error refrescando solicitudes: ${e.message}")
             } finally {
-                cancelandoSolicitud = false
+                isRefreshing = false
             }
         }
     }

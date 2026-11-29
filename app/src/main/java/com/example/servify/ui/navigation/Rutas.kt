@@ -12,6 +12,11 @@ sealed class Rutas(val ruta: String) {
         fun crearRuta(role: String) = "terminos_condiciones/$role"
     }
 
+    object Call : Rutas("call_screen/{channelName}/{esVideo}?nombre={nombre}") {
+        fun crearRuta(channelName: String, esVideo: Boolean, nombre: String = "") =
+            "call_screen/$channelName/$esVideo?nombre=${android.net.Uri.encode(nombre)}"
+    }
+
     object CapturaRostro : Rutas("captura_rostro")
 
     object PoliticasPrivacidad : Rutas("politicas_privacidad")
@@ -77,11 +82,13 @@ sealed class Rutas(val ruta: String) {
             "mapa_screen?lat=$lat&lng=$lng&titulo=${android.net.Uri.encode(titulo)}"
     }
 
+    object PerfilCliente : Rutas("perfil_cliente/{clienteId}") {
+        fun crearRuta(id: Int) = "perfil_cliente/$id"
+    }
+
     // Mapa de Solicitudes (Trabajador)
     object MapaSolicitudes : Rutas("mapa_solicitudes")
 
     // Para llamadas y videollamadas
-    object Call : Rutas("call_screen/{channelName}/{esVideo}") {
-        fun crearRuta(channelName: String, esVideo: Boolean) = "call_screen/$channelName/$esVideo"
-    }
+
 }

@@ -26,11 +26,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.servify.data.api.AgendaItemResponse
+import com.example.servify.ui.componentes.feedback.ServifyPullToRefreshBox
 import com.example.servify.ui.navigation.Rutas
 import com.example.servify.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+
+private val ColorVisita = Color(0xFF2563EB)
+private val ColorEntrega = Color(0xFF10B981)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,9 +63,11 @@ fun AgendaTecnicoScreen(
     var fechaSeleccionadaIso by remember { mutableStateOf(hoyIso) }
     var mostrarTodos by remember { mutableStateOf(false) }
 
-    // Unificamos en una sola fecha por trabajo (priorizando la fecha definida)
-    val fechasProgramadas = remember(viewModel.itemsAgenda) {
-        viewModel.itemsAgenda.mapNotNull { it.fechaUnica() }.toSet()
+    val fechasVisitas = remember(viewModel.itemsAgenda) {
+        viewModel.itemsAgenda.mapNotNull { it.fecha_visita }.toSet()
+    }
+    val fechasEntregas = remember(viewModel.itemsAgenda) {
+        viewModel.itemsAgenda.mapNotNull { it.fecha_entrega }.toSet()
     }
 
     val fechaSeleccionadaBonita = remember(fechaSeleccionadaIso) {
@@ -73,7 +79,9 @@ fun AgendaTecnicoScreen(
         if (mostrarTodos) {
             viewModel.itemsAgenda
         } else {
-            viewModel.itemsAgenda.filter { it.fechaUnica() == fechaSeleccionadaIso }
+            viewModel.itemsAgenda.filter {
+                it.fecha_visita == fechaSeleccionadaIso || it.fecha_entrega == fechaSeleccionadaIso
+            }
         }
     }
 
@@ -118,19 +126,26 @@ fun AgendaTecnicoScreen(
         },
         containerColor = ServifyBackground
     ) { padding ->
-        LazyColumn(
+        ServifyPullToRefreshBox(
+            isRefreshing = viewModel.isRefreshing,
+            onRefresh = { viewModel.refrescarAgenda() },
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(padding)
         ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+            // Calendario mensual con indicadores visuales de Visita y Entrega
             item {
                 CalendarioAgendaMarcado(
                     mesActual = mesActual,
                     fechaSeleccionadaIso = fechaSeleccionadaIso,
                     hoyIso = hoyIso,
-                    fechasProgramadas = fechasProgramadas,
+                    fechasVisitas = fechasVisitas,
+                    fechasEntregas = fechasEntregas,
                     onCambiarMes = { delta ->
                         mesActual = (mesActual.clone() as Calendar).apply {
                             add(Calendar.MONTH, delta)
@@ -143,6 +158,7 @@ fun AgendaTecnicoScreen(
                 )
             }
 
+            // Barra de filtro: Fecha seleccionada vs Ver todos
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -230,7 +246,7 @@ fun AgendaTecnicoScreen(
                                     modifier = Modifier.size(38.dp)
                                 )
                                 Text(
-                                    text = if (mostrarTodos) "Aún no tienes trabajos agendados" else "Sin trabajos para este día",
+                                    text = if (mostrarTodos) "Aún no tienes trabajos agendados" else "Sin visitas ni entregas para este día",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp,
                                     color = ServifyTextTitle
@@ -250,6 +266,7 @@ fun AgendaTecnicoScreen(
                     items(eventosFiltrados, key = { it.solicitud_id }) { item ->
                         TarjetaEventoAgenda(
                             item = item,
+                            fechaReferenciaIso = if (mostrarTodos) null else fechaSeleccionadaIso,
                             onAbrirChat = {
                                 item.conversacion_id?.let { convId ->
                                     navController.navigate(Rutas.Chat.crearRuta(convId, item.cliente_nombre))
@@ -267,18 +284,17 @@ fun AgendaTecnicoScreen(
                 }
             }
         }
+        }
     }
 }
-
-private fun AgendaItemResponse.fechaUnica(): String? =
-    fecha_visita?.takeIf { it.isNotBlank() } ?: fecha_entrega?.takeIf { it.isNotBlank() }
 
 @Composable
 private fun CalendarioAgendaMarcado(
     mesActual: Calendar,
     fechaSeleccionadaIso: String,
     hoyIso: String,
-    fechasProgramadas: Set<String>,
+    fechasVisitas: Set<String>,
+    fechasEntregas: Set<String>,
     onCambiarMes: (Int) -> Unit,
     onSeleccionarDia: (String) -> Unit
 ) {
@@ -289,7 +305,7 @@ private fun CalendarioAgendaMarcado(
 
     val anio = mesActual.get(Calendar.YEAR)
     val mes = mesActual.get(Calendar.MONTH)
-    val primerDiaSemana = mesActual.get(Calendar.DAY_OF_WEEK) - 1
+    val primerDiaSemana = mesActual.get(Calendar.DAY_OF_WEEK) - 1 // 0 = Domingo
     val diasEnMes = mesActual.getActualMaximum(Calendar.DAY_OF_MONTH)
 
     val celdas = remember(anio, mes) {
@@ -309,6 +325,7 @@ private fun CalendarioAgendaMarcado(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Cabecera del mes y flechas
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -330,6 +347,7 @@ private fun CalendarioAgendaMarcado(
                 }
             }
 
+            // Encabezado D L M M J V S
             Row(modifier = Modifier.fillMaxWidth()) {
                 listOf("D", "L", "M", "M", "J", "V", "S").forEach { dia ->
                     Text(
@@ -343,6 +361,7 @@ private fun CalendarioAgendaMarcado(
                 }
             }
 
+            // Cuadrícula de días
             celdas.chunked(7).forEach { semana ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -355,11 +374,12 @@ private fun CalendarioAgendaMarcado(
                             val diaIso = String.format(Locale.US, "%04d-%02d-%02d", anio, mes + 1, dia)
                             val seleccionado = diaIso == fechaSeleccionadaIso
                             val esHoy = diaIso == hoyIso
-                            val tieneCita = diaIso in fechasProgramadas
+                            val tieneVisita = diaIso in fechasVisitas
+                            val tieneEntrega = diaIso in fechasEntregas
 
                             val fondoDia = when {
                                 seleccionado -> ServifyBluePrimary
-                                tieneCita -> ServifyBluePrimary.copy(alpha = 0.14f)
+                                tieneVisita || tieneEntrega -> ServifyBluePrimary.copy(alpha = 0.12f)
                                 else -> Color.Transparent
                             }
 
@@ -387,18 +407,30 @@ private fun CalendarioAgendaMarcado(
                                 Text(
                                     text = dia.toString(),
                                     fontSize = 13.sp,
-                                    fontWeight = if (seleccionado || esHoy || tieneCita) FontWeight.Bold else FontWeight.Normal,
+                                    fontWeight = if (seleccionado || esHoy || tieneVisita || tieneEntrega) FontWeight.Bold else FontWeight.Normal,
                                     color = colorNumero
                                 )
 
-                                if (tieneCita) {
+                                if (tieneVisita || tieneEntrega) {
                                     Spacer(modifier = Modifier.height(2.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .size(5.dp)
-                                            .clip(CircleShape)
-                                            .background(if (seleccionado) Color.White else ServifyBluePrimary)
-                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        if (tieneVisita) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (seleccionado) Color.White else ColorVisita)
+                                            )
+                                        }
+                                        if (tieneEntrega) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (seleccionado) Color(0xFFA7F3D0) else ColorEntrega)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -406,7 +438,7 @@ private fun CalendarioAgendaMarcado(
                 }
             }
 
-            // Leyenda única
+            // Leyenda de indicadores
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -414,9 +446,15 @@ private fun CalendarioAgendaMarcado(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(ServifyBluePrimary))
+                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(ColorVisita))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Fecha agendada", fontSize = 11.sp, color = ServifyTextMuted, fontWeight = FontWeight.Medium)
+                Text("Visita", fontSize = 11.sp, color = ServifyTextMuted, fontWeight = FontWeight.Medium)
+
+                Spacer(modifier = Modifier.width(18.dp))
+
+                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(ColorEntrega))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Entrega", fontSize = 11.sp, color = ServifyTextMuted, fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -425,14 +463,12 @@ private fun CalendarioAgendaMarcado(
 @Composable
 private fun TarjetaEventoAgenda(
     item: AgendaItemResponse,
+    fechaReferenciaIso: String?,
     onAbrirChat: () -> Unit,
     onAbrirMapa: () -> Unit
 ) {
-    val etiquetaFecha = when {
-        !item.fecha_visita.isNullOrBlank() -> "Visita: ${item.fecha_visita}"
-        !item.fecha_entrega.isNullOrBlank() -> "Entrega: ${item.fecha_entrega}"
-        else -> "Sin fecha"
-    }
+    val esVisitaHoy = fechaReferenciaIso != null && item.fecha_visita == fechaReferenciaIso
+    val esEntregaHoy = fechaReferenciaIso != null && item.fecha_entrega == fechaReferenciaIso
 
     Card(
         colors = CardDefaults.cardColors(containerColor = ServifySurface),
@@ -448,11 +484,22 @@ private fun TarjetaEventoAgenda(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BadgeEvento(
-                    texto = etiquetaFecha,
-                    colorFondo = ServifyBluePrimary.copy(alpha = 0.2f),
-                    colorTexto = ServifyBlueLight
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (esVisitaHoy || fechaReferenciaIso == null) {
+                        BadgeEvento(
+                            texto = "Visita: ${item.fecha_visita ?: "Sin fecha"}",
+                            colorFondo = ServifyBluePrimary.copy(alpha = 0.2f),
+                            colorTexto = ServifyBlueLight
+                        )
+                    }
+                    if (esEntregaHoy || fechaReferenciaIso == null) {
+                        BadgeEvento(
+                            texto = "Entrega: ${item.fecha_entrega ?: "Sin fecha"}",
+                            colorFondo = Color(0xFF10B981).copy(alpha = 0.18f),
+                            colorTexto = Color(0xFF34D399)
+                        )
+                    }
+                }
 
                 Text(
                     text = "$%.2f".format(Locale.US, item.monto),
