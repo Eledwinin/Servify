@@ -63,6 +63,10 @@ class CheckoutPagoViewModel(
         }
     }
 
+    // Flag de bloqueo para evitar dobles toques/inicios de pago concurrentes
+    var isProcessingPayment by mutableStateOf(false)
+        private set
+
     /**
      * Paso 1: Solicita al backend de Servify los parámetros del PaymentSheet (POST /api/pagos/crear-payment-sheet).
      */
@@ -73,18 +77,29 @@ class CheckoutPagoViewModel(
             return
         }
 
+        // 🛑 VALIDACIÓN IDEMPOTENTE ANTI-DOBLE PAGO
+        if (solicitud?.estadoPago.equals("pagado", ignoreCase = true) ||
+            solicitud?.estado.equals("completado", ignoreCase = true) ||
+            solicitud?.estado.equals("completada", ignoreCase = true)
+        ) {
+            estadoPago = EstadoPago.Error("Este servicio ya ha sido pagado previamente.")
+            return
+        }
+
+        if (isProcessingPayment) return
+
         val montoDouble = montoTexto.toDoubleOrNull()
         if (montoDouble == null || montoDouble <= 0.0) {
             estadoPago = EstadoPago.Error("Ingresa un monto válido mayor a 0 para realizar el pago.")
             return
         }
 
+        isProcessingPayment = true
         estadoPago = EstadoPago.Cargando
         mensajeNotificacion = null
 
         viewModelScope.launch {
             try {
-
                 val tecnicoIdReal = solicitud?.tecnicoId
 
                 Log.d("CHECKOUT_VM", "Llamando a crear-payment-sheet para solicitud $solicitudId, técnico: $tecnicoIdReal, monto $montoDouble")
@@ -106,6 +121,8 @@ class CheckoutPagoViewModel(
             } catch (e: Exception) {
                 Log.e("CHECKOUT_VM", "Excepción inesperada en iniciarPagoStripe: ${e.message}", e)
                 estadoPago = EstadoPago.Error("Error de conexión: ${e.localizedMessage}")
+            } finally {
+                isProcessingPayment = false
             }
         }
     }
@@ -154,6 +171,7 @@ class CheckoutPagoViewModel(
                 if (resCierre.isSuccess) {
                     qrTokenGenerado = resCierre.getOrNull()?.qrToken
                 }
+                cargarDetalle(solicitudId)
             } catch (e: Exception) {
                 Log.e("CHECKOUT_VM", "Error tras completar pago: ${e.message}", e)
             }

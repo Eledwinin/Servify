@@ -555,11 +555,49 @@ fun MisSolicitudesContenido(
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                         ) {
                                             Text(
-                                                if (estadoLower in listOf("esperando_pago", "pendiente_pago", "en_cierre")) "Mostrar QR" else "Finalizar Trabajo",
+                                                if (estadoLower in listOf("esperando_pago", "pendiente_pago", "en_cierre") || !s.codigoQrToken.isNullOrBlank()) "Mostrar QR" else "Finalizar Trabajo",
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color.White
                                             )
+                                        }
+                                    }
+
+                                    if (estadoLower in listOf("completado", "completada")) {
+                                        if (s.tieneResena) {
+                                            Surface(
+                                                color = ServifyCianSoft,
+                                                shape = RoundedCornerShape(12.dp)
+                                            ) {
+                                                Text(
+                                                    text = "⭐ Servicio Calificado",
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = ServifyBluePrimary
+                                                )
+                                            }
+                                        } else {
+                                            val idTecnico = s.tecnicoId ?: 0
+                                            Button(
+                                                onClick = {
+                                                    if (idTecnico > 0) {
+                                                        navController.navigate(Rutas.CrearResena.crearRuta(s.id, idTecnico))
+                                                    } else {
+                                                        Toast.makeText(context, "No se encontró el técnico asociado", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(12.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = ServifyBluePrimary),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Calificar al Técnico ⭐",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -632,21 +670,33 @@ fun MisSolicitudesContenido(
     }
 
     solicitudParaCerrar?.let { solicitud ->
+        val tokenQrValido = viewModel.qrTokenGenerado ?: solicitud.codigoQrToken
+        val estadoLower = solicitud.estado.lowercase()
+        val yaRegistroPago = !solicitud.codigoQrToken.isNullOrBlank() ||
+                solicitud.estadoPago.equals("pagado", ignoreCase = true) ||
+                !solicitud.metodoPago.isNullOrBlank() ||
+                estadoLower in listOf("esperando_pago", "pendiente_pago", "en_cierre")
+
         DialogoCierreCliente(
             solicitudId = solicitud.id,
             tecnicoId = solicitud.tecnicoId,
+            qrToken = tokenQrValido,
+            yaRegistroPago = yaRegistroPago,
+            metodoPagoExistente = solicitud.metodoPago,
+            cargando = viewModel.cargandoCierre,
             onDismissRequest = {
                 solicitudParaCerrar = null
                 viewModel.limpiarEstadoCierre()
+                viewModel.cargar()
             },
             onConfirmarPago = { metodoPago ->
-                if (metodoPago == "tarjeta") {
+                if (metodoPago == "tarjeta" && !yaRegistroPago) {
                     val idActual = solicitud.id
                     solicitudParaCerrar = null
                     viewModel.limpiarEstadoCierre()
                     navController.navigate(Rutas.CheckoutPago.crearRuta(idActual))
                 } else {
-                    viewModel.iniciarCierreSolicitud(solicitud.id, "efectivo", solicitud.tecnicoId)
+                    viewModel.iniciarCierreSolicitud(solicitud.id, metodoPago, solicitud.tecnicoId)
                 }
             },
             onCalificarClick = {
@@ -662,9 +712,7 @@ fun MisSolicitudesContenido(
                 } else {
                     Toast.makeText(context, "Error al identificar la solicitud", Toast.LENGTH_SHORT).show()
                 }
-            },
-            qrToken = viewModel.qrTokenGenerado,
-            cargando = viewModel.cargandoCierre
+            }
         )
     }
 }

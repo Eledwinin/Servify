@@ -20,12 +20,16 @@ fun DialogoCierreCliente(
     tecnicoId: Int?,
     onDismissRequest: () -> Unit,
     onConfirmarPago: (metodoPago: String) -> Unit,
-    onCalificarClick: () -> Unit, // 👈 🎯 NUEVO CALLBACK DIRECTO
+    onCalificarClick: () -> Unit,
     qrToken: String?,
+    yaRegistroPago: Boolean = false,
+    metodoPagoExistente: String? = null,
     cargando: Boolean = false
 ) {
-    var metodoSeleccionado by remember { mutableStateOf("efectivo") }
+    var metodoSeleccionado by remember { mutableStateOf(metodoPagoExistente ?: "efectivo") }
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    val mostrarVistaQr = yaRegistroPago || !qrToken.isNullOrEmpty()
 
     LaunchedEffect(qrToken) {
         if (!qrToken.isNullOrEmpty()) {
@@ -33,10 +37,17 @@ fun DialogoCierreCliente(
         }
     }
 
+    // Si ya registró pago pero aún no tenemos el qrToken, solicitamos la generación al backend
+    LaunchedEffect(yaRegistroPago, qrToken) {
+        if (yaRegistroPago && qrToken.isNullOrEmpty() && !cargando) {
+            onConfirmarPago(metodoPagoExistente ?: "efectivo")
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
-            if (qrToken.isNullOrEmpty()) {
+            if (!mostrarVistaQr) {
                 Button(
                     onClick = { onConfirmarPago(metodoSeleccionado) },
                     enabled = !cargando,
@@ -52,7 +63,6 @@ fun DialogoCierreCliente(
                     }
                 }
             } else {
-                // 🚀 ESTRATEGIA NUEVA: BOTÓN DIRECTO PARA NAVEGAR A RESEÑAS
                 Button(
                     onClick = onCalificarClick,
                     shape = RoundedCornerShape(12.dp),
@@ -66,12 +76,12 @@ fun DialogoCierreCliente(
         },
         dismissButton = {
             OutlinedButton(onClick = onDismissRequest) {
-                Text(if (qrToken.isNullOrEmpty()) "Cancelar" else "Cerrar")
+                Text(if (!mostrarVistaQr) "Cancelar" else "Cerrar")
             }
         },
         title = {
             Text(
-                text = if (qrToken.isNullOrEmpty()) "Finalizar Servicio" else "Muestra este QR al Técnico",
+                text = if (!mostrarVistaQr) "Finalizar Servicio" else "Muestra este QR al Técnico",
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp
             )
@@ -81,7 +91,7 @@ fun DialogoCierreCliente(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (qrToken.isNullOrEmpty()) {
+                if (!mostrarVistaQr) {
                     Text(
                         text = "Selecciona el método con el que acordaste pagar la solicitud:",
                         fontSize = 14.sp
@@ -117,15 +127,21 @@ fun DialogoCierreCliente(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    qrBitmap?.let { bitmap ->
-                        Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = "Código QR de Cierre",
-                            modifier = Modifier
-                                .size(220.dp)
-                                .padding(8.dp)
-                        )
-                    } ?: CircularProgressIndicator()
+                    if (cargando && qrBitmap == null) {
+                        Box(modifier = Modifier.size(200.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        }
+                    } else {
+                        qrBitmap?.let { bitmap ->
+                            Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = "Código QR de Cierre",
+                                modifier = Modifier
+                                    .size(220.dp)
+                                    .padding(8.dp)
+                            )
+                        } ?: CircularProgressIndicator()
+                    }
                 }
             }
         }

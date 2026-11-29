@@ -89,11 +89,12 @@ fun CheckoutPagoScreen(
         }
     }
 
-    // Generar el Bitmap del QR en cuanto se obtenga el token tras el pago
-    LaunchedEffect(viewModel.qrTokenGenerado) {
-        val token = viewModel.qrTokenGenerado
-        if (!token.isNullOrEmpty()) {
-            qrBitmap = QrGenerator.generarBitmapQr(token)
+    val tokenQrValido = viewModel.qrTokenGenerado ?: viewModel.solicitud?.codigoQrToken
+
+    // Generar el Bitmap del QR en cuanto se obtenga el token tras el pago o desde el servidor
+    LaunchedEffect(tokenQrValido) {
+        if (!tokenQrValido.isNullOrEmpty()) {
+            qrBitmap = QrGenerator.generarBitmapQr(tokenQrValido)
         }
     }
 
@@ -106,8 +107,11 @@ fun CheckoutPagoScreen(
     }
 
     val estadoActual = viewModel.estadoPago
-    val estaCargandoPago = estadoActual is EstadoPago.Cargando
-    val yaFuePagado = !viewModel.qrTokenGenerado.isNullOrEmpty()
+    val estaCargandoPago = estadoActual is EstadoPago.Cargando || viewModel.isProcessingPayment
+    val yaFuePagado = !tokenQrValido.isNullOrEmpty() ||
+            viewModel.solicitud?.estadoPago.equals("pagado", ignoreCase = true) ||
+            viewModel.solicitud?.estado.equals("completado", ignoreCase = true) ||
+            viewModel.solicitud?.estado.equals("completada", ignoreCase = true)
 
     Scaffold(
         topBar = {
