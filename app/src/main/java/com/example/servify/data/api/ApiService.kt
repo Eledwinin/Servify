@@ -2,6 +2,7 @@ package com.example.servify.data.api
 
 import com.example.servify.data.model.AceptarRespuesta
 import com.example.servify.data.model.ActualizarPerfilRequest
+import com.example.servify.data.model.ActualizarUbicacionRequest
 import com.example.servify.data.model.AdminSolicitudesResponse
 import com.example.servify.data.model.AdminUsuariosResponse
 import com.example.servify.data.model.AuthResponse
@@ -106,6 +107,13 @@ interface ApiService {
     suspend fun actualizarPerfil(
         @Header("Authorization") token: String,
         @Body request: ActualizarPerfilRequest
+    ): Response<MensajeResponse>
+
+    // Endpoint para actualizar la ubicación GPS del usuario
+    @PUT("api/users/perfil/ubicacion")
+    suspend fun actualizarUbicacion(
+        @Header("Authorization") token: String,
+        @Body request: ActualizarUbicacionRequest
     ): Response<MensajeResponse>
 
     // Para obtener el perfil del trabajador

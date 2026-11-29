@@ -1,7 +1,17 @@
 package com.example.servify.ui.modulos.trabajador.muro
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Geocoder
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,6 +28,7 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.*
@@ -45,6 +56,38 @@ import com.journeyapps.barcodescanner.ScanOptions
 import java.net.URLEncoder
 import java.util.Locale
 
+fun obtenerDireccionTextoTecnico(context: Context, lat: Double, lng: Double, onResultado: (String?) -> Unit) {
+    try {
+        val geocoder = Geocoder(context, Locale.getDefault())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            geocoder.getFromLocation(lat, lng, 1) { direcciones ->
+                val dir = direcciones.firstOrNull()
+                val texto = if (dir != null) {
+                    val localidad = dir.locality ?: dir.subAdminArea ?: dir.adminArea
+                    val pais = dir.countryName
+                    if (!localidad.isNullOrBlank() && !pais.isNullOrBlank()) "$localidad, $pais"
+                    else dir.getAddressLine(0)
+                } else null
+                onResultado(texto)
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            val direcciones = geocoder.getFromLocation(lat, lng, 1)
+            val dir = direcciones?.firstOrNull()
+            val texto = if (dir != null) {
+                val localidad = dir.locality ?: dir.subAdminArea ?: dir.adminArea
+                val pais = dir.countryName
+                if (!localidad.isNullOrBlank() && !pais.isNullOrBlank()) "$localidad, $pais"
+                else dir.getAddressLine(0)
+            } else null
+            onResultado(texto)
+        }
+    } catch (e: Exception) {
+        android.util.Log.e("GEOCODER", "Error obteniendo dirección: ${e.message}")
+        onResultado(null)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MuroSolicitudesScreen(
@@ -58,6 +101,67 @@ fun MuroSolicitudesScreen(
 
     var categoriaSeleccionada by remember { mutableStateOf("Todas") }
     var mostrarModalDirectas by remember { mutableStateOf(false) }
+
+    var tienePermisoUbicacion by remember { mutableStateOf(false) }
+    var textoUbicacion by remember { mutableStateOf("Obteniendo GPS...") }
+    val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
+
+    @SuppressLint("MissingPermission")
+    fun obtenerUbicacionGpsTecnico() {
+        textoUbicacion = "Obteniendo GPS..."
+        fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+            .addOnSuccessListener { location ->
+                val loc = location ?: run {
+                    try { fusedLocationClient.lastLocation.result } catch (_: Exception) { null }
+                }
+                if (loc != null && loc.latitude != 0.0 && loc.longitude != 0.0) {
+                    textoUbicacion = "GPS Activo"
+                    val lat = loc.latitude
+                    val lng = loc.longitude
+                    SessionManager.actualizarUbicacion(lat, lng)
+                    obtenerDireccionTextoTecnico(context, lat, lng) { dirTexto ->
+                        viewModel.actualizarUbicacionTecnico(lat, lng, dirTexto)
+                    }
+                } else {
+                    textoUbicacion = "GPS sin señal"
+                }
+            }
+            .addOnFailureListener {
+                textoUbicacion = "Error GPS"
+            }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val concedido = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        tienePermisoUbicacion = concedido
+        if (concedido) {
+            obtenerUbicacionGpsTecnico()
+        } else {
+            textoUbicacion = "Permiso denegado"
+            Toast.makeText(
+                context,
+                "Activar la ubicación permite que los clientes cercanos te encuentren en el mapa",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val fineGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+        if (fineGranted || coarseGranted) {
+            tienePermisoUbicacion = true
+            obtenerUbicacionGpsTecnico()
+        } else {
+            permissionLauncher.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            )
+        }
+    }
 
     // Estados para el diálogo de rechazo/eliminación con motivo
     var contratacionARechazar by remember { mutableStateOf<ContratacionDirectaResponse?>(null) }
@@ -186,7 +290,12 @@ fun MuroSolicitudesScreen(
     ) { paddingValues ->
         ServifyPullToRefreshBox(
             isRefreshing = viewModel.isRefreshing,
-            onRefresh = { viewModel.refrescarMuro() },
+            onRefresh = {
+                viewModel.refrescarMuro()
+                if (tienePermisoUbicacion) {
+                    obtenerUbicacionGpsTecnico()
+                }
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
@@ -198,6 +307,38 @@ fun MuroSolicitudesScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 contentPadding = PaddingValues(bottom = 24.dp)
             ) {
+                // Estado Ubicación GPS Técnico
+                item {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                        Button(
+                            onClick = {
+                                if (!tienePermisoUbicacion) {
+                                    permissionLauncher.launch(
+                                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                                    )
+                                } else {
+                                    obtenerUbicacionGpsTecnico()
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (tienePermisoUbicacion) ServifyDarkNavy else ServifyDanger
+                            ),
+                            shape = RoundedCornerShape(20.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (tienePermisoUbicacion) Icons.Default.LocationOn else Icons.Default.Warning,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (tienePermisoUbicacion) textoUbicacion else "Activar Permiso GPS",
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+
                 // 1. TARJETA DE GANANCIAS
                 item {
                     Spacer(modifier = Modifier.height(4.dp))

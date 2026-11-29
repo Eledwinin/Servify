@@ -10,6 +10,12 @@ data class ActualizarPerfilRequest(
     @SerializedName("anos_experiencia") val anosExperiencia: Int? = null
 )
 
+data class ActualizarUbicacionRequest(
+    @SerializedName("latitud") val latitud: Double,
+    @SerializedName("longitud") val longitud: Double,
+    @SerializedName("direccion_texto") val direccionTexto: String? = null
+)
+
 data class PerfilTecnicoResponse(
     @SerializedName("id")
     val idTecnico: Int,

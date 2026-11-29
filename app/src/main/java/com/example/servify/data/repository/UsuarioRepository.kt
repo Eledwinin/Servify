@@ -7,6 +7,7 @@ import com.example.servify.data.api.FotoPortafolioResponse
 import com.example.servify.data.api.RetrofitClient
 import com.example.servify.data.api.SubirFotoResponse
 import com.example.servify.data.model.ActualizarPerfilRequest
+import com.example.servify.data.model.ActualizarUbicacionRequest
 import com.example.servify.data.model.ProfesionalPerfil
 import com.example.servify.data.model.Resena
 import com.example.servify.data.model.SolicitudVipDto
@@ -56,6 +57,29 @@ class UsuarioRepository(
                     val detalle = respuesta.errorBody()?.string() ?: ""
                     android.util.Log.e("PERFIL", "Código ${respuesta.code()} - $detalle")
                     Result.failure(Exception("Error al guardar cambios (${respuesta.code()})"))
+                }
+            } catch (e: Exception) {
+                Result.failure(Exception("Fallo de conexión: ${e.localizedMessage}"))
+            }
+        }
+    }
+
+    suspend fun actualizarUbicacion(
+        token: String,
+        latitud: Double,
+        longitud: Double,
+        direccionTexto: String? = null
+    ): Result<String> {
+        return withContext(Dispatchers.IO) {
+            try {
+                val req = ActualizarUbicacionRequest(latitud, longitud, direccionTexto)
+                val respuesta = apiService.actualizarUbicacion("Bearer $token", req)
+                if (respuesta.isSuccessful && respuesta.body() != null) {
+                    Result.success(respuesta.body()!!.mensaje)
+                } else {
+                    val err = respuesta.errorBody()?.string() ?: ""
+                    android.util.Log.e("UBICACION_UPDATE", "Código ${respuesta.code()} - $err")
+                    Result.failure(Exception("Error al actualizar ubicación (${respuesta.code()})"))
                 }
             } catch (e: Exception) {
                 Result.failure(Exception("Fallo de conexión: ${e.localizedMessage}"))

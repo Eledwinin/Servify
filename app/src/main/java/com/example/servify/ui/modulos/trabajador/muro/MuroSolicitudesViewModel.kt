@@ -85,6 +85,20 @@ class MuroSolicitudesViewModel(
         }
     }
 
+    fun actualizarUbicacionTecnico(lat: Double, lng: Double, direccionTexto: String? = null) {
+        val token = SessionManager.token ?: return
+        viewModelScope.launch {
+            val resultado = usuarioRepository.actualizarUbicacion(token, lat, lng, direccionTexto)
+            resultado.onSuccess { msg ->
+                Log.d("UBICACION_TECNICO", "Ubicación actualizada en BD: lat=$lat, lng=$lng, msg=$msg")
+                SessionManager.actualizarUbicacion(lat, lng)
+                cargarSolicitudes()
+            }.onFailure { err ->
+                Log.e("UBICACION_TECNICO", "Error al actualizar ubicación en BD: ${err.message}")
+            }
+        }
+    }
+
     fun refrescarMuro() {
         if (isRefreshing) return
         val token = SessionManager.token ?: return
