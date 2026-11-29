@@ -48,17 +48,16 @@ fun EnviarPropuestaScreen(
     val hoyUtcMillis = remember { obtenerHoyUtcMillis() }
 
     var precioEstimado by remember { mutableStateOf("") }
-    var fechaVisitaMillis by remember { mutableStateOf<Long?>(null) }
-    var fechaEntregaMillis by remember { mutableStateOf<Long?>(null) }
+    var tipoFecha by remember { mutableStateOf("Visita") } // "Visita" o "Entrega"
+    var fechaSeleccionadaMillis by remember { mutableStateOf<Long?>(null) }
     var mensajePropuesta by remember { mutableStateOf("") }
     var errorMensaje by remember { mutableStateOf<String?>(null) }
     var concuerdoConPrecio by remember { mutableStateOf(false) }
 
-    val tiempoEstimadoFormateado = remember(fechaVisitaMillis, fechaEntregaMillis) {
-        if (fechaVisitaMillis != null && fechaEntregaMillis != null) {
-            val visitaIso = formatearFechaUtc(fechaVisitaMillis!!, "yyyy-MM-dd")
-            val entregaIso = formatearFechaUtc(fechaEntregaMillis!!, "yyyy-MM-dd")
-            "Visita: $visitaIso | Entrega: $entregaIso"
+    val tiempoEstimadoFormateado = remember(tipoFecha, fechaSeleccionadaMillis) {
+        if (fechaSeleccionadaMillis != null) {
+            val fechaIso = formatearFechaUtc(fechaSeleccionadaMillis!!, "yyyy-MM-dd")
+            "$tipoFecha: $fechaIso"
         } else ""
     }
 
@@ -107,8 +106,7 @@ fun EnviarPropuestaScreen(
                             val monto = precioEstimado.replace(",", ".").toDoubleOrNull()
                             when {
                                 monto == null || monto <= 0.0 -> errorMensaje = "Por favor ingresa un presupuesto válido"
-                                fechaVisitaMillis == null -> errorMensaje = "Por favor selecciona la fecha estimada de visita"
-                                fechaEntregaMillis == null -> errorMensaje = "Por favor selecciona la fecha estimada de entrega"
+                                fechaSeleccionadaMillis == null -> errorMensaje = "Por favor selecciona la fecha estimada de ${tipoFecha.lowercase()}"
                                 else -> {
                                     errorMensaje = null
                                     viewModel.postular(
@@ -203,7 +201,7 @@ fun EnviarPropuestaScreen(
                         )
                         Text(
                             text = if (concuerdoConPrecio) {
-                                "Aceptaste el precio ofrecido. Completa las fechas y detalles y presiona \"Enviar Postulación\" abajo."
+                                "Aceptaste el precio ofrecido. Completa la fecha y detalles y presiona \"Enviar Postulación\" abajo."
                             } else {
                                 "Si el precio te parece bien, selecciónalo: se colocará en el presupuesto y podrás enviarlo con el botón de abajo."
                             },
@@ -282,30 +280,72 @@ fun EnviarPropuestaScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                // Selector único: ¿La fecha es de Visita o de Entrega?
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Tipo de fecha a agendar",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ServifyTextMuted
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        listOf("Visita", "Entrega").forEach { opcion ->
+                            val seleccionada = tipoFecha == opcion
+                            FilterChip(
+                                selected = seleccionada,
+                                onClick = {
+                                    tipoFecha = opcion
+                                    if (errorMensaje != null) errorMensaje = null
+                                },
+                                label = {
+                                    Text(
+                                        text = "Fecha de $opcion",
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp
+                                    )
+                                },
+                                leadingIcon = if (seleccionada) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = ServifyInputBackground,
+                                    selectedContainerColor = ServifyBluePrimary,
+                                    labelColor = ServifyTextBody,
+                                    selectedLabelColor = Color.White,
+                                    selectedLeadingIconColor = Color.White
+                                )
+                            )
+                        }
+                    }
+                }
+
+                // Único selector de fecha en el calendario
                 CampoFechaCalendario(
-                    label = "Fecha estimada de visita",
-                    placeholder = "Toca para elegir fecha de visita",
-                    fechaSeleccionadaMillis = fechaVisitaMillis,
+                    label = "Fecha estimada de ${tipoFecha.lowercase()}",
+                    placeholder = "Toca para elegir fecha de ${tipoFecha.lowercase()}",
+                    fechaSeleccionadaMillis = fechaSeleccionadaMillis,
                     fechaMinimaUtcMillis = hoyUtcMillis,
                     onFechaSeleccionada = { seleccionada ->
-                        fechaVisitaMillis = seleccionada
-                        if (fechaEntregaMillis != null && fechaEntregaMillis!! < seleccionada) {
-                            fechaEntregaMillis = null
-                        }
+                        fechaSeleccionadaMillis = seleccionada
                     },
                     colores = coloresCampo,
-                    icono = { Icon(Icons.Default.CalendarMonth, contentDescription = null) },
-                    onAntesDeAbrir = { if (errorMensaje != null) errorMensaje = null }
-                )
-
-                CampoFechaCalendario(
-                    label = "Fecha estimada de entrega",
-                    placeholder = "Toca para elegir fecha de entrega",
-                    fechaSeleccionadaMillis = fechaEntregaMillis,
-                    fechaMinimaUtcMillis = fechaVisitaMillis ?: hoyUtcMillis,
-                    onFechaSeleccionada = { fechaEntregaMillis = it },
-                    colores = coloresCampo,
-                    icono = { Icon(Icons.Default.EventAvailable, contentDescription = null) },
+                    icono = {
+                        Icon(
+                            imageVector = if (tipoFecha == "Visita") Icons.Default.CalendarMonth else Icons.Default.EventAvailable,
+                            contentDescription = null
+                        )
+                    },
                     onAntesDeAbrir = { if (errorMensaje != null) errorMensaje = null }
                 )
 

@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.servify.data.SessionManager
 import com.example.servify.data.api.RetrofitClient
+import com.example.servify.data.model.CancelarSolicitudRequest
 import com.example.servify.data.model.MiSolicitud
 import com.example.servify.data.repository.SolicitudesRepository
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,8 @@ class MisSolicitudesViewModel(
     var solicitudes by mutableStateOf<List<MiSolicitud>>(emptyList())
     var isLoading by mutableStateOf(false)
     var mensajeError by mutableStateOf<String?>(null)
+    var mensajeExito by mutableStateOf<String?>(null)
+    var cancelandoSolicitud by mutableStateOf(false)
 
     // ==========================================
     // ESTADOS PARA CIERRE DE SERVICIO Y CÓDIGO QR
@@ -61,6 +64,37 @@ class MisSolicitudesViewModel(
                 mensajeError = "Error de conexión: ${e.message}"
             } finally {
                 isLoading = false
+            }
+        }
+    }
+
+    fun cancelarSolicitud(solicitudId: Int, motivo: String) {
+        val token = SessionManager.token ?: run {
+            mensajeError = "Sesión no válida"
+            return
+        }
+
+        viewModelScope.launch {
+            cancelandoSolicitud = true
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    RetrofitClient.instance.cancelarSolicitudCliente(
+                        token = "Bearer $token",
+                        id = solicitudId,
+                        body = CancelarSolicitudRequest(motivo = motivo.trim())
+                    )
+                }
+                if (res.isSuccessful) {
+                    mensajeExito = "Solicitud cancelada y reportada al administrador"
+                    cargar()
+                } else {
+                    mensajeError = "No se pudo cancelar la solicitud (${res.code()})"
+                }
+            } catch (e: Exception) {
+                Log.e("MIS_SOL", "Error al cancelar solicitud: ${e.message}", e)
+                mensajeError = "Error de conexión: ${e.message}"
+            } finally {
+                cancelandoSolicitud = false
             }
         }
     }

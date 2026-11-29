@@ -4,6 +4,7 @@ import android.location.Location
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.servify.data.SessionManager
+import com.example.servify.data.api.RetrofitClient
 import com.example.servify.data.model.ProfesionalPerfil
 import com.example.servify.data.repository.UsuarioRepository
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,13 @@ class HomeViewModel(
     private val _categoriaSeleccionada = MutableStateFlow<String?>(null)
     val categoriaSeleccionada: StateFlow<String?> = _categoriaSeleccionada.asStateFlow()
 
+    // Estado de Membresía / Plan del usuario
+    private val _esVipUsuario = MutableStateFlow(SessionManager.esVip)
+    val esVipUsuario: StateFlow<Boolean> = _esVipUsuario.asStateFlow()
+
+    private val _tipoPlanUsuario = MutableStateFlow(SessionManager.usuarioActual?.tipoPlan)
+    val tipoPlanUsuario: StateFlow<String?> = _tipoPlanUsuario.asStateFlow()
+
     var latCliente: Double = 0.0
         private set
     var lngCliente: Double = 0.0
@@ -42,6 +50,7 @@ class HomeViewModel(
 
     init {
         cargarTecnicos()
+        refrescarEstadoSesion()
     }
 
     fun cargarTecnicos() {
@@ -60,11 +69,29 @@ class HomeViewModel(
         }
     }
 
-    private val _esVipUsuario = MutableStateFlow(SessionManager.esVip)
-    val esVipUsuario: StateFlow<Boolean> = _esVipUsuario.asStateFlow()
-
     fun refrescarEstadoSesion() {
+        // 1. Toma de inmediato lo que haya en SessionManager
         _esVipUsuario.value = SessionManager.esVip
+        _tipoPlanUsuario.value = SessionManager.usuarioActual?.tipoPlan
+
+        // 2. Consulta el perfil actualizado al backend para asegurar que tras comprar un plan se refleje al instante
+        val token = SessionManager.token ?: return
+        viewModelScope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    RetrofitClient.instance.getPerfil("Bearer $token")
+                }
+                if (res.isSuccessful) {
+                    res.body()?.let { perfilActualizado ->
+                        SessionManager.esVip = perfilActualizado.esVip
+                        _esVipUsuario.value = perfilActualizado.esVip
+                        _tipoPlanUsuario.value = perfilActualizado.tipoPlan
+                    }
+                }
+            } catch (_: Exception) {
+                // Si falla la red, mantiene el estado local de SessionManager
+            }
+        }
     }
 
     fun actualizarUbicacionCliente(lat: Double, lng: Double) {

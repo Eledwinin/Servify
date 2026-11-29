@@ -208,6 +208,13 @@ interface ApiService {
         @Path("id") id: Int
     ): Response<DetalleSolicitud>
 
+    @PUT("api/solicitudes/{id}/cancelar")
+    suspend fun cancelarSolicitudCliente(
+        @Header("Authorization") token: String,
+        @Path("id") id: Int,
+        @Body body: CancelarSolicitudRequest
+    ): Response<MensajeResponse>
+
     // ==========================================
     // PAGOS CON STRIPE (PaymentSheet)
     // ==========================================
