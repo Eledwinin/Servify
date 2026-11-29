@@ -4,6 +4,7 @@ import android.location.Location
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.servify.data.SessionManager
+import com.example.servify.data.api.RetrofitClient
 import com.example.servify.data.model.ProfesionalPerfil
 import com.example.servify.data.repository.UsuarioRepository
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,13 @@ class HomeViewModel(
     private val _categoriaSeleccionada = MutableStateFlow<String?>(null)
     val categoriaSeleccionada: StateFlow<String?> = _categoriaSeleccionada.asStateFlow()
 
+    // Estado de Membresía / Plan del usuario
+    private val _esVipUsuario = MutableStateFlow(SessionManager.esVip)
+    val esVipUsuario: StateFlow<Boolean> = _esVipUsuario.asStateFlow()
+
+    private val _tipoPlanUsuario = MutableStateFlow(SessionManager.usuarioActual?.tipoPlan)
+    val tipoPlanUsuario: StateFlow<String?> = _tipoPlanUsuario.asStateFlow()
+
     var latCliente: Double = 0.0
         private set
     var lngCliente: Double = 0.0
@@ -45,6 +53,7 @@ class HomeViewModel(
 
     init {
         cargarTecnicos()
+        refrescarEstadoSesion()
     }
 
     fun cargarTecnicos() {
@@ -67,29 +76,35 @@ class HomeViewModel(
         if (_isRefreshing.value) return
         viewModelScope.launch {
             _isRefreshing.value = true
-            _mensajeError.value = null
-            try {
-                val resultado = repository.obtenerProfesionales()
-                resultado.onSuccess { data ->
-                    listaOriginal = data
-                    aplicarFiltrosYOrden()
-                }.onFailure { error ->
-                    _mensajeError.value = error.localizedMessage
-                }
-                refrescarEstadoSesion()
-            } catch (e: Exception) {
-                _mensajeError.value = e.localizedMessage
-            } finally {
-                _isRefreshing.value = false
+            val resultado = repository.obtenerProfesionales()
+            resultado.onSuccess { data ->
+                listaOriginal = data
+                aplicarFiltrosYOrden()
             }
+            _isRefreshing.value = false
         }
     }
 
-    private val _esVipUsuario = MutableStateFlow(SessionManager.esVip)
-    val esVipUsuario: StateFlow<Boolean> = _esVipUsuario.asStateFlow()
-
     fun refrescarEstadoSesion() {
         _esVipUsuario.value = SessionManager.esVip
+        _tipoPlanUsuario.value = SessionManager.usuarioActual?.tipoPlan
+
+        val token = SessionManager.token ?: return
+        viewModelScope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    RetrofitClient.instance.getPerfil("Bearer $token")
+                }
+                if (res.isSuccessful) {
+                    res.body()?.let { perfilActualizado ->
+                        SessionManager.esVip = perfilActualizado.esVip
+                        _esVipUsuario.value = perfilActualizado.esVip
+                        _tipoPlanUsuario.value = perfilActualizado.tipoPlan
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     fun actualizarUbicacionCliente(lat: Double, lng: Double) {
@@ -98,7 +113,6 @@ class HomeViewModel(
         aplicarFiltrosYOrden()
     }
 
-    // Funciones de actualización del buscador y categorías
     fun onQueryBusquedaChange(nuevaQuery: String) {
         _queryBusqueda.value = nuevaQuery
         aplicarFiltrosYOrden()
@@ -120,7 +134,6 @@ class HomeViewModel(
             val listaFiltrada = withContext(Dispatchers.Default) {
                 var temp = original
 
-                // 1. Filtrar por texto de búsqueda (nombre u oficio)
                 if (query.isNotEmpty()) {
                     temp = temp.filter { tecnico ->
                         tecnico.nombreCompleto.contains(query, ignoreCase = true) ||
@@ -128,14 +141,12 @@ class HomeViewModel(
                     }
                 }
 
-                // 2. Filtrar por categoría / oficio seleccionado
                 if (cat != null) {
                     temp = temp.filter { tecnico ->
                         tecnico.oficio.equals(cat, ignoreCase = true)
                     }
                 }
 
-                // 3. Ordenar por distancia si hay coordenadas GPS activas
                 if (lat != 0.0 && lng != 0.0) {
                     temp = temp.sortedBy { tecnico ->
                         calcularDistanciaMetros(lat, lng, tecnico.latitud, tecnico.longitud)

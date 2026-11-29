@@ -2,6 +2,7 @@ package com.example.servify.ui.modulos.cliente.contratacion
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -57,6 +58,8 @@ fun MisSolicitudesContenido(
     var filtroEstado by remember { mutableStateOf("TODAS") }
     var pestañaSeleccionada by remember { mutableStateOf(0) }
     var solicitudParaCerrar by remember { mutableStateOf<MiSolicitud?>(null) }
+    var solicitudParaCancelar by remember { mutableStateOf<MiSolicitud?>(null) }
+    var motivoCancelacion by remember { mutableStateOf("") }
 
     val userId = SessionManager.usuarioActual?.id ?: 0
     val prefs = remember(userId) {
@@ -78,6 +81,13 @@ fun MisSolicitudesContenido(
         viewModel.mensajeError?.let {
             Toast.makeText(context, it, Toast.LENGTH_LONG).show()
             viewModel.mensajeError = null
+        }
+    }
+
+    LaunchedEffect(viewModel.mensajeExito) {
+        viewModel.mensajeExito?.let {
+            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            viewModel.mensajeExito = null
         }
     }
 
@@ -281,8 +291,6 @@ fun MisSolicitudesContenido(
                 }
             }
         }
-
-
 
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -520,6 +528,25 @@ fun MisSolicitudesContenido(
                                         modifier = Modifier.weight(1f)
                                     )
 
+                                    if (estadoLower in listOf("pendiente", "directa")) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                motivoCancelacion = ""
+                                                solicitudParaCancelar = s
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = BorderStroke(1.dp, ServifyDanger),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(
+                                                text = "Cancelar",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = ServifyDanger
+                                            )
+                                        }
+                                    }
+
                                     if (estadoLower in listOf("en_proceso", "aceptada", "aceptado", "esperando_pago", "pendiente_pago", "en_cierre")) {
                                         Button(
                                             onClick = { solicitudParaCerrar = s },
@@ -542,6 +569,66 @@ fun MisSolicitudesContenido(
                 }
             }
         }
+    }
+
+    // Diálogo para cancelar solicitud y registrar el motivo hacia el panel del admin
+    solicitudParaCancelar?.let { solicitud ->
+        AlertDialog(
+            onDismissRequest = { if (!viewModel.cancelandoSolicitud) solicitudParaCancelar = null },
+            containerColor = ServifySurface,
+            title = {
+                Text(
+                    text = "Cancelar solicitud",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    color = ServifyTextTitle
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "¿Seguro que deseas cancelar \"${solicitud.titulo}\"? Indica el motivo para notificar al administrador.",
+                        fontSize = 13.sp,
+                        color = ServifyTextBody
+                    )
+                    OutlinedTextField(
+                        value = motivoCancelacion,
+                        onValueChange = { motivoCancelacion = it },
+                        label = { Text("Motivo de la cancelación") },
+                        placeholder = { Text("Ej: Ya resolví el problema / Cambio de fecha...") },
+                        minLines = 2,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val id = solicitud.id
+                        val motivoFinal = motivoCancelacion.ifBlank { "Cancelada por el cliente" }
+                        solicitudParaCancelar = null
+                        viewModel.cancelarSolicitud(id, motivoFinal)
+                    },
+                    enabled = !viewModel.cancelandoSolicitud,
+                    colors = ButtonDefaults.buttonColors(containerColor = ServifyDanger)
+                ) {
+                    Text(
+                        text = if (viewModel.cancelandoSolicitud) "Cancelando..." else "Sí, cancelar",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { solicitudParaCancelar = null },
+                    enabled = !viewModel.cancelandoSolicitud
+                ) {
+                    Text("Volver", color = ServifyTextMuted)
+                }
+            }
+        )
     }
 
     solicitudParaCerrar?.let { solicitud ->
