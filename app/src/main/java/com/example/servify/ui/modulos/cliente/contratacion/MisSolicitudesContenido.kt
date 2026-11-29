@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,6 +30,10 @@ import com.example.servify.data.model.MiSolicitud
 import com.example.servify.ui.componentes.feedback.ServifyPullToRefreshBox
 import com.example.servify.ui.navigation.Rutas
 import com.example.servify.ui.theme.*
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private data class OpcionFiltroSolicitud(
     val clave: String,
@@ -306,13 +312,23 @@ fun MisSolicitudesContenido(
             ) {
                 if (viewModel.isLoading && viewModel.solicitudes.isEmpty()) {
                     item {
-                        Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 60.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
                             CircularProgressIndicator(color = ServifyBluePrimary)
                         }
                     }
                 } else if (listaActual.isEmpty()) {
                     item {
-                        Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 80.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
                                 text = when {
                                     filtroEstado != "TODAS" -> "No hay solicitudes con ese estado"
@@ -328,7 +344,10 @@ fun MisSolicitudesContenido(
                 } else {
                     items(listaActual, key = { it.id }) { s ->
                         val estadoLower = s.estado.lowercase()
-                        val esDirectaRechazada = pestañaSeleccionada == 2 && estadoLower in listOf("rechazada", "rechazado")
+                        val esDirectaRechazada = pestañaSeleccionada == 2 &&
+                                estadoLower in listOf("rechazada", "rechazado")
+                        val esCompletada = estadoLower in listOf("completado", "completada")
+                        val nombreTecnico = s.tecnicoNombre?.takeIf { it.isNotBlank() }
 
                         val (textoEstado, colorFondo, colorTexto) = when (estadoLower) {
                             "aceptada", "aceptado" -> Triple("ACEPTADA", ServifyCianSoft, ServifyBluePrimary)
@@ -338,9 +357,17 @@ fun MisSolicitudesContenido(
                                 ServifyDanger
                             )
                             "cancelado", "cancelada" -> Triple("CANCELADO", ServifyDangerBg, ServifyDanger)
-                            "directa", "pendiente" -> Triple(if (pestañaSeleccionada == 2) "PENDIENTE" else "PUBLICADA", ServifyPendingBg, ServifyPendingText)
+                            "directa", "pendiente" -> Triple(
+                                if (pestañaSeleccionada == 2) "PENDIENTE" else "PUBLICADA",
+                                ServifyPendingBg,
+                                ServifyPendingText
+                            )
                             "en_proceso" -> Triple("EN PROCESO", ServifyCianSoft, ServifyBluePrimary)
-                            "esperando_pago", "pendiente_pago", "en_cierre" -> Triple("ESPERANDO ESCANEO QR", ServifyPendingBg, ServifyPendingText)
+                            "esperando_pago", "pendiente_pago", "en_cierre" -> Triple(
+                                "ESPERANDO ESCANEO QR",
+                                ServifyPendingBg,
+                                ServifyPendingText
+                            )
                             "completado", "completada" -> Triple("COMPLETADA", ServifyCianSoft, ServifyBluePrimary)
                             else -> Triple(s.estado.uppercase(), ServifyInputBackground, ServifyTextMuted)
                         }
@@ -349,27 +376,47 @@ fun MisSolicitudesContenido(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
+                                    val idTecnico = s.tecnicoId?.takeIf { it > 0 }
+
                                     when {
-                                        estadoLower in listOf("completado", "completada") -> {
-                                            val idTecnico = s.tecnicoId ?: 1
-                                            if (idTecnico > 0) {
-                                                navController.navigate(Rutas.CrearResena.crearRuta(s.id, idTecnico))
-                                            } else {
-                                                Toast.makeText(context, "No se encontró el técnico asociado", Toast.LENGTH_SHORT).show()
+                                        pestañaSeleccionada == 2 -> {
+                                            if (idTecnico != null) {
+                                                navController.navigate(Rutas.DetalleTecnico.crearRuta(idTecnico))
                                             }
                                         }
 
-                                        estadoLower in listOf("en_proceso", "aceptada", "aceptado", "esperando_pago", "pendiente_pago", "en_cierre") -> {
+                                        esCompletada -> {
+                                            if (!s.tieneResena) {
+                                                val idTecCalificar = idTecnico ?: 1
+                                                if (idTecCalificar > 0) {
+                                                    navController.navigate(Rutas.CrearResena.crearRuta(s.id, idTecCalificar))
+                                                } else {
+                                                    Toast.makeText(
+                                                        context,
+                                                        "No se encontró el técnico asociado",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            }
+                                        }
+
+                                        estadoLower in listOf(
+                                            "en_proceso",
+                                            "aceptada",
+                                            "aceptado",
+                                            "esperando_pago",
+                                            "pendiente_pago",
+                                            "en_cierre"
+                                        ) -> {
                                             navController.navigate(Rutas.PropuestasSolicitud.crearRuta(s.id))
                                         }
 
                                         estadoLower in listOf("cancelado", "cancelada", "rechazado", "rechazada") -> {
-                                            // Solicitud rechazada o dada de baja: no navega a propuestas
+                                            // Solicitud cancelada, rechazada o dada de baja: no navega
                                         }
 
                                         else -> {
-                                            val idTecnico = s.tecnicoId
-                                            if (idTecnico != null && idTecnico > 0) {
+                                            if (idTecnico != null) {
                                                 navController.navigate(Rutas.DetalleTecnico.crearRuta(idTecnico))
                                             } else {
                                                 navController.navigate(Rutas.PropuestasSolicitud.crearRuta(s.id))
@@ -384,9 +431,10 @@ fun MisSolicitudesContenido(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(18.dp),
+                                    .padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                // 1. Encabezado: Categoría + Badge de Estado
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -418,53 +466,127 @@ fun MisSolicitudesContenido(
                                     }
                                 }
 
-                                Text(
-                                    text = s.titulo,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ServifyTextTitle
-                                )
-
-                                val partesDesc = s.descripcion.split("[Dada de baja por Administración — Motivo:")
-                                val descripcionLimpia = partesDesc[0].trim()
-                                val motivoBajaAdmin = if (partesDesc.size > 1) {
-                                    partesDesc[1].removeSuffix("]").trim()
-                                } else {
-                                    null
-                                }
-
-                                if (descripcionLimpia.isNotBlank()) {
+                                // 2. Título y Descripción / Mensaje del cliente
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
-                                        text = descripcionLimpia,
-                                        fontSize = 13.sp,
-                                        color = ServifyTextMuted,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        lineHeight = 18.sp
+                                        text = s.titulo,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ServifyTextTitle,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
+
+                                    val partesDesc = s.descripcion.split("[Dada de baja por Administración — Motivo:")
+                                    val descripcionLimpia = partesDesc[0].trim()
+                                    val motivoBajaAdmin = if (partesDesc.size > 1) {
+                                        partesDesc[1].removeSuffix("]").trim()
+                                    } else {
+                                        null
+                                    }
+
+                                    if (descripcionLimpia.isNotBlank()) {
+                                        if (pestañaSeleccionada == 2) {
+                                            Surface(
+                                                color = ServifyInputBackground.copy(alpha = 0.7f),
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "Tu mensaje:",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = ServifyBluePrimary
+                                                    )
+                                                    Text(
+                                                        text = "“$descripcionLimpia”",
+                                                        fontSize = 13.sp,
+                                                        color = ServifyTextTitle,
+                                                        maxLines = 3,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        lineHeight = 18.sp
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            Text(
+                                                text = descripcionLimpia,
+                                                fontSize = 13.sp,
+                                                color = ServifyTextMuted,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                lineHeight = 18.sp
+                                            )
+                                        }
+                                    }
+
+                                    if (!motivoBajaAdmin.isNullOrBlank()) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Surface(
+                                            color = Color(0xFFFEF2F2),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = "⚠️ Dada de baja por Administración",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFFDC2626)
+                                                )
+                                                Text(
+                                                    text = "Motivo: $motivoBajaAdmin",
+                                                    fontSize = 12.sp,
+                                                    color = Color(0xFF7F1D1D),
+                                                    lineHeight = 17.sp
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
 
-                                if (!motivoBajaAdmin.isNullOrBlank()) {
+                                // 3. Estado rápido de contratación directa
+                                if (pestañaSeleccionada == 2 && nombreTecnico != null && !esDirectaRechazada) {
+                                    val aceptada = estadoLower in listOf("aceptada", "aceptado")
                                     Surface(
-                                        color = Color(0xFFFEF2F2),
-                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (aceptada) ServifyCianSoft.copy(alpha = 0.55f) else ServifyInputBackground,
+                                        shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Column(
-                                            modifier = Modifier.padding(12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "Profesional solicitado",
+                                                    fontSize = 10.sp,
+                                                    color = ServifyTextMuted
+                                                )
+                                                Text(
+                                                    text = nombreTecnico,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = ServifyTextTitle,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                             Text(
-                                                text = "⚠️ Dada de baja por Administración",
+                                                text = if (aceptada) "Aceptada" else "Pendiente",
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFDC2626)
-                                            )
-                                            Text(
-                                                text = "Motivo: $motivoBajaAdmin",
-                                                fontSize = 12.sp,
-                                                color = Color(0xFF7F1D1D),
-                                                lineHeight = 17.sp
+                                                color = if (aceptada) ServifyBluePrimary else ServifyPendingText
                                             )
                                         }
                                     }
@@ -480,7 +602,7 @@ fun MisSolicitudesContenido(
                                             modifier = Modifier.padding(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            val nombreTec = s.tecnicoNombre?.takeIf { it.isNotBlank() } ?: "El técnico"
+                                            val nombreTec = nombreTecnico ?: "El técnico"
                                             Text(
                                                 text = "❌ $nombreTec no aceptó la solicitud",
                                                 fontSize = 12.sp,
@@ -499,100 +621,196 @@ fun MisSolicitudesContenido(
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(4.dp))
+                                HorizontalDivider(color = ServifyBorder.copy(alpha = 0.5f))
 
+                                // 4. Pie de tarjeta: Metadatos (fecha / propuestas / monto) + Acciones
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = if (pestañaSeleccionada == 2) {
-                                            when (estadoLower) {
-                                                "aceptada", "aceptado" -> "¡El técnico aceptó la contratación!"
-                                                "rechazada", "rechazado" -> ""
-                                                else -> "Esperando respuesta del técnico..."
-                                            }
-                                        } else if (pestañaSeleccionada == 1) {
-                                            ""
-                                        } else {
-                                            when (s.totalPropuestas) {
-                                                0 -> "Sin propuestas todavía"
-                                                1 -> "1 propuesta recibida"
-                                                else -> "${s.totalPropuestas} propuestas recibidas"
-                                            }
-                                        },
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (pestañaSeleccionada == 2 && estadoLower in listOf("aceptada", "aceptado")) ServifyBluePrimary else ServifyTextMuted,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                    if (pestañaSeleccionada == 1) {
+                                        val fechaFormateada = remember(s.creadoEn) { formatearFechaCorta(s.creadoEn) }
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.CalendarToday,
+                                                contentDescription = null,
+                                                tint = ServifyTextMuted,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = fechaFormateada,
+                                                fontSize = 12.sp,
+                                                color = ServifyTextMuted,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
 
-                                    if (estadoLower in listOf("pendiente", "directa")) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                motivoCancelacion = ""
-                                                solicitudParaCancelar = s
+                                        if (esCompletada) {
+                                            if (s.tieneResena) {
+                                                Surface(
+                                                    color = ServifyCianSoft,
+                                                    shape = RoundedCornerShape(12.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "⭐ Calificado",
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = ServifyBluePrimary
+                                                    )
+                                                }
+                                            } else {
+                                                val idTecnico = s.tecnicoId ?: 0
+                                                Button(
+                                                    onClick = {
+                                                        if (idTecnico > 0) {
+                                                            navController.navigate(Rutas.CrearResena.crearRuta(s.id, idTecnico))
+                                                        } else {
+                                                            Toast.makeText(
+                                                                context,
+                                                                "No se encontró el técnico asociado",
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                    },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = ServifyBluePrimary),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "Calificar ⭐",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color.White
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        val monto = s.presupuestoEstimado
+                                        Text(
+                                            text = if (monto != null && monto > 0.0) {
+                                                "$%.2f".format(Locale.US, monto)
+                                            } else {
+                                                "A convenir"
                                             },
-                                            shape = RoundedCornerShape(12.dp),
-                                            border = BorderStroke(1.dp, ServifyDanger),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                        ) {
-                                            Text(
-                                                text = "Cancelar",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = ServifyDanger
-                                            )
-                                        }
-                                    }
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = ServifyTextTitle
+                                        )
+                                    } else if (pestañaSeleccionada == 2) {
+                                        val aceptada = estadoLower in listOf("aceptada", "aceptado")
+                                        Text(
+                                            text = when {
+                                                aceptada -> "¡El técnico aceptó la contratación!"
+                                                esDirectaRechazada -> ""
+                                                else -> "Esperando respuesta del técnico..."
+                                            },
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (aceptada) ServifyBluePrimary else ServifyTextMuted,
+                                            modifier = Modifier.weight(1f)
+                                        )
 
-                                    if (estadoLower in listOf("en_proceso", "aceptada", "aceptado", "esperando_pago", "pendiente_pago", "en_cierre")) {
-                                        Button(
-                                            onClick = { solicitudParaCerrar = s },
-                                            shape = RoundedCornerShape(12.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = ServifyBluePrimary),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                        ) {
-                                            Text(
-                                                if (estadoLower in listOf("esperando_pago", "pendiente_pago", "en_cierre") || !s.codigoQrToken.isNullOrBlank()) "Mostrar QR" else "Finalizar Trabajo",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White
-                                            )
-                                        }
-                                    }
-
-                                    if (estadoLower in listOf("completado", "completada")) {
-                                        if (s.tieneResena) {
-                                            Surface(
-                                                color = ServifyCianSoft,
-                                                shape = RoundedCornerShape(12.dp)
+                                        if (estadoLower in listOf("pendiente", "directa")) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    motivoCancelacion = ""
+                                                    solicitudParaCancelar = s
+                                                },
+                                                shape = RoundedCornerShape(12.dp),
+                                                border = BorderStroke(1.dp, ServifyDanger),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                             ) {
                                                 Text(
-                                                    text = "⭐ Servicio Calificado",
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                    text = "Cancelar",
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = ServifyBluePrimary
+                                                    color = ServifyDanger
                                                 )
                                             }
-                                        } else {
-                                            val idTecnico = s.tecnicoId ?: 0
+                                        }
+
+                                        if (aceptada && nombreTecnico != null) {
                                             Button(
                                                 onClick = {
-                                                    if (idTecnico > 0) {
-                                                        navController.navigate(Rutas.CrearResena.crearRuta(s.id, idTecnico))
-                                                    } else {
-                                                        Toast.makeText(context, "No se encontró el técnico asociado", Toast.LENGTH_SHORT).show()
-                                                    }
+                                                    navController.navigate(Rutas.Chat.crearRuta(0, nombreTecnico))
                                                 },
                                                 shape = RoundedCornerShape(12.dp),
                                                 colors = ButtonDefaults.buttonColors(containerColor = ServifyBluePrimary),
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                             ) {
                                                 Text(
-                                                    text = "Calificar al Técnico ⭐",
+                                                    text = "Ir al chat",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Text(
+                                            text = when (s.totalPropuestas) {
+                                                0 -> "Sin propuestas todavía"
+                                                1 -> "1 propuesta recibida"
+                                                else -> "${s.totalPropuestas} propuestas recibidas"
+                                            },
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = ServifyTextMuted,
+                                            modifier = Modifier.weight(1f)
+                                        )
+
+                                        if (estadoLower in listOf("pendiente", "directa")) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    motivoCancelacion = ""
+                                                    solicitudParaCancelar = s
+                                                },
+                                                shape = RoundedCornerShape(12.dp),
+                                                border = BorderStroke(1.dp, ServifyDanger),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Cancelar",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = ServifyDanger
+                                                )
+                                            }
+                                        }
+
+                                        if (estadoLower in listOf(
+                                                "en_proceso",
+                                                "aceptada",
+                                                "aceptado",
+                                                "esperando_pago",
+                                                "pendiente_pago",
+                                                "en_cierre"
+                                            )
+                                        ) {
+                                            Button(
+                                                onClick = { solicitudParaCerrar = s },
+                                                shape = RoundedCornerShape(12.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = ServifyBluePrimary),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(
+                                                    if (estadoLower in listOf(
+                                                            "esperando_pago",
+                                                            "pendiente_pago",
+                                                            "en_cierre"
+                                                        ) || !s.codigoQrToken.isNullOrBlank()
+                                                    ) {
+                                                        "Mostrar QR"
+                                                    } else {
+                                                        "Finalizar Trabajo"
+                                                    },
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = Color.White
@@ -714,5 +932,19 @@ fun MisSolicitudesContenido(
                 }
             }
         )
+    }
+}
+
+private fun formatearFechaCorta(raw: String?): String {
+    if (raw.isNullOrBlank()) return "Sin fecha"
+    val formatterSalida = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("es", "SV"))
+    return try {
+        OffsetDateTime.parse(raw).format(formatterSalida)
+    } catch (_: Exception) {
+        try {
+            LocalDate.parse(raw.take(10)).format(formatterSalida)
+        } catch (_: Exception) {
+            raw.take(10)
+        }
     }
 }

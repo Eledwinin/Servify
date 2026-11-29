@@ -11,6 +11,8 @@ import com.example.servify.data.PresenciaManager
 import com.example.servify.data.SessionManager
 import com.example.servify.data.api.RetrofitClient
 import com.example.servify.data.model.Mensaje
+import com.example.servify.data.model.PerfilCliente
+import com.example.servify.data.model.ProfesionalPerfil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,17 +29,22 @@ class ChatViewModel : ViewModel() {
         private set
     var otroEstaEnLinea by mutableStateOf(false)
         private set
-
     var fotoOtro by mutableStateOf<String?>(null)
+    var llamadaEntrante by mutableStateOf<Pair<Int, Boolean>?>(null)
 
-    // Estado para notificar si hay una llamada entrante mientras estás dentro del chat
-    var llamadaEntrante by mutableStateOf<Pair<Int, Boolean>?>(null) // Pair<conversacionId, esVideo>
+    var cargandoPerfil by mutableStateOf(false)
+        private set
+    var errorPerfil by mutableStateOf<String?>(null)
+        private set
+    var perfilClienteOtro by mutableStateOf<PerfilCliente?>(null)
+        private set
+    var perfilProfesionalOtro by mutableStateOf<ProfesionalPerfil?>(null)
+        private set
 
     private var socket: ChatSocket? = null
     private var conversacionId = 0
 
     init {
-        // Observa reactivamente cambios de presencia globales para el participante activo
         viewModelScope.launch {
             PresenciaManager.estadosUsuarios.collect { estados ->
                 if (otroId > 0 && estados.containsKey(otroId)) {
@@ -96,7 +103,6 @@ class ChatViewModel : ViewModel() {
                 }
             }
         }
-
         s.onLlamadaEntrante = { convId, esVideo ->
             if (convId == conversacionId) {
                 viewModelScope.launch {
@@ -108,7 +114,6 @@ class ChatViewModel : ViewModel() {
                 }
             }
         }
-
         s.onPresenciaCambio = { usuarioId, enLinea ->
             if (usuarioId == otroId || otroId == 0) {
                 if (otroId == 0 && usuarioId > 0) otroId = usuarioId
@@ -122,7 +127,6 @@ class ChatViewModel : ViewModel() {
         socket = s
     }
 
-    // Trae el historial (o solo lo que falta después de reconectar)
     private suspend fun sincronizar() {
         val token = SessionManager.token ?: return
         try {
@@ -143,12 +147,84 @@ class ChatViewModel : ViewModel() {
                     if (otroId == 0) otroId = ultimoMensajeOtro.emisorId
                     otroEstaEnLinea = PresenciaManager.estaEnLinea(otroId, ultimoMensajeOtro.enviadoEn)
                 }
+                if (otroId <= 0) {
+                    resolverOtroIdDesdeConversaciones(token)
+                }
                 marcarLeidos()
             } else {
                 mensajeError = "Error $code al cargar el chat"
             }
         } catch (e: Exception) {
             mensajeError = "Error de conexión: ${e.message}"
+        }
+    }
+
+    private suspend fun resolverOtroIdDesdeConversaciones(token: String) {
+        try {
+            val res = withContext(Dispatchers.IO) {
+                RetrofitClient.instance.obtenerConversaciones("Bearer $token")
+            }
+            if (res.isSuccessful) {
+                val conv = res.body()?.firstOrNull { it.id == conversacionId }
+                if (conv != null) {
+                    if (conv.otroId > 0) {
+                        otroId = conv.otroId
+                        otroEstaEnLinea = PresenciaManager.estaEnLinea(otroId)
+                    }
+                    if (!conv.otroFoto.isNullOrBlank()) {
+                        fotoOtro = conv.otroFoto
+                    }
+                }
+            }
+        } catch (_: Exception) { }
+    }
+
+    fun cargarPerfilOtro(usuarioId: Int) {
+        val token = SessionManager.token ?: return
+        viewModelScope.launch {
+            cargandoPerfil = true
+            errorPerfil = null
+            perfilClienteOtro = null
+            perfilProfesionalOtro = null
+
+            var idObjetivo = if (usuarioId > 0) usuarioId else otroId
+            if (idObjetivo <= 0) {
+                idObjetivo = mensajes.lastOrNull { it.emisorId != miId && it.emisorId > 0 }?.emisorId ?: 0
+            }
+            if (idObjetivo <= 0) {
+                resolverOtroIdDesdeConversaciones(token)
+                idObjetivo = otroId
+            }
+
+            if (idObjetivo <= 0) {
+                errorPerfil = "No se pudo identificar al usuario"
+                cargandoPerfil = false
+                return@launch
+            }
+
+            otroId = idObjetivo
+
+            try {
+                val resCliente = withContext(Dispatchers.IO) {
+                    RetrofitClient.instance.getPerfilCliente("Bearer $token", idObjetivo)
+                }
+                if (resCliente.isSuccessful && resCliente.body() != null) {
+                    perfilClienteOtro = resCliente.body()
+                } else {
+                    val resProf = withContext(Dispatchers.IO) {
+                        RetrofitClient.instance.getPerfilProfesional(idObjetivo.toString())
+                    }
+                    if (resProf.isSuccessful && resProf.body() != null) {
+                        perfilProfesionalOtro = resProf.body()
+                    } else {
+                        errorPerfil = "No se pudo cargar la información del perfil"
+                    }
+                }
+            } catch (e: Exception) {
+                errorPerfil = "Error de conexión: ${e.message}"
+            } finally {
+                cargandoPerfil = false
+            }
         }
     }
 
@@ -173,7 +249,6 @@ class ChatViewModel : ViewModel() {
         } ?: run { mensajeError = "Sin conexión con el chat" }
     }
 
-    // El id del usuario viene dentro del JWT (payload.id)
     private fun idDesdeToken(token: String): Int = try {
         val payload = token.split(".")[1]
         val json = String(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP))
@@ -186,20 +261,16 @@ class ChatViewModel : ViewModel() {
     }
 
     fun enviarOferta(monto: Double) {
-        android.util.Log.d("OFERTA_DEBUG", "Intentando enviar oferta de: $monto para conv: $conversacionId")
         if (monto <= 0) {
             mensajeError = "Ingresa un monto válido"
             return
         }
-
-        // Al enviar una nueva oferta propia, marcamos las ofertas pendientes anteriores como canceladas/reemplazadas localmente
         for (i in mensajes.indices) {
             val m = mensajes[i]
             if (m.emisorId == miId && (m.tipo == "oferta" || m.monto != null && m.monto > 0.0) && m.estadoOferta.equals("pendiente", ignoreCase = true)) {
                 mensajes[i] = m.copy(estadoOferta = "cancelada")
             }
         }
-
         socket?.enviarOferta(conversacionId, monto)
     }
 

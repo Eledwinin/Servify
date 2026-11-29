@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -18,6 +20,8 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -51,7 +56,16 @@ fun horaDe(iso: String?): String {
     } catch (e: Exception) { "" }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private fun fechaCorta(iso: String?): String {
+    if (iso.isNullOrBlank() || iso.length < 10) return ""
+    return try {
+        val entrada = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val salida = SimpleDateFormat("dd MMM yyyy", Locale("es", "ES"))
+        salida.format(entrada.parse(iso.take(10))!!)
+    } catch (e: Exception) { iso.take(10) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ChatScreen(
     conversacionId: Int,
@@ -72,9 +86,17 @@ fun ChatScreen(
     var menuAbierto by remember { mutableStateOf(false) }
     var mostrarDialogoReporte by remember { mutableStateOf(false) }
     var mostrarDialogoVaciar by remember { mutableStateOf(false) }
+    var mostrarPerfilModal by remember { mutableStateOf(false) }
 
     var mostrarDialogoLLamada by remember { mutableStateOf(false) }
     var tipoVideoLlamadaEntrante by remember { mutableStateOf(false) }
+
+    val idObjetivo by remember(viewModel.otroId, viewModel.mensajes.size, viewModel.miId) {
+        derivedStateOf {
+            if (viewModel.otroId > 0) viewModel.otroId
+            else viewModel.mensajes.lastOrNull { it.emisorId != viewModel.miId && it.emisorId > 0 }?.emisorId ?: 0
+        }
+    }
 
     val hayAcuerdoCerrado by remember {
         derivedStateOf {
@@ -185,7 +207,12 @@ fun ChatScreen(
                             DropdownMenuItem(
                                 text = { Text("Ver perfil", color = ServifyTextTitle) },
                                 leadingIcon = { Icon(Icons.Default.Person, null, tint = ServifyBluePrimary) },
-                                onClick = { menuAbierto = false; onVerPerfil() }
+                                onClick = {
+                                    menuAbierto = false
+                                    mostrarPerfilModal = true
+                                    viewModel.cargarPerfilOtro(idObjetivo)
+                                    onVerPerfil()
+                                }
                             )
                             DropdownMenuItem(
                                 text = { Text("Reportar usuario", color = ServifyTextTitle) },
@@ -496,5 +523,457 @@ fun ChatScreen(
             shape = RoundedCornerShape(20.dp),
             containerColor = ServifySurface
         )
+    }
+
+    if (mostrarPerfilModal) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { mostrarPerfilModal = false },
+            sheetState = sheetState,
+            containerColor = ServifySurface,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when {
+                    viewModel.cargandoPerfil -> {
+                        Spacer(Modifier.height(24.dp))
+                        CircularProgressIndicator(color = ServifyBluePrimary)
+                        Text("Cargando perfil...", fontSize = 13.sp, color = ServifyTextMuted)
+                        Spacer(Modifier.height(24.dp))
+                    }
+
+                    viewModel.errorPerfil != null -> {
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = viewModel.errorPerfil ?: "Error al cargar",
+                            color = ServifyDanger,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(16.dp))
+                    }
+
+                    viewModel.perfilProfesionalOtro != null -> {
+                        val prof = viewModel.perfilProfesionalOtro!!
+                        Box(contentAlignment = Alignment.BottomEnd) {
+                            AvatarUsuario(
+                                nombre = prof.nombreCompleto,
+                                fotoUrl = prof.fotoUrl ?: fotoOtro,
+                                tamano = 82.dp
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .background(ServifySurface, CircleShape)
+                                    .padding(2.dp)
+                                    .background(
+                                        if (viewModel.otroEstaEnLinea) Color(0xFF22C55E) else Color(0xFF9CA3AF),
+                                        CircleShape
+                                    )
+                            )
+                        }
+
+                        Text(
+                            text = prof.nombreCompleto,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            color = ServifyTextTitle
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = ServifyBluePrimary.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = prof.oficio,
+                                    color = ServifyBluePrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
+                            if (prof.esVip == 1) {
+                                Surface(
+                                    color = Color(0xFFFEF3C7),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Verified,
+                                            contentDescription = null,
+                                            tint = Color(0xFFD97706),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = prof.tipoPlan ?: "PRO",
+                                            color = Color(0xFFB45309),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        IndicadorEstadoLinea(
+                            estaEnLinea = viewModel.otroEstaEnLinea,
+                            mostrarTexto = true,
+                            tamanoPunto = 8.dp,
+                            tamanoTexto = 12.sp
+                        )
+
+                        Surface(
+                            color = ServifyBackground,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, ServifyBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = String.format(Locale.US, "★ %.1f", prof.calificacionPromedio),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp,
+                                        color = ServifyTextTitle
+                                    )
+                                    Text("${prof.totalResenas} reseñas", fontSize = 12.sp, color = ServifyTextMuted)
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = "${prof.anosExperiencia} años",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp,
+                                        color = ServifyTextTitle
+                                    )
+                                    Text("Experiencia", fontSize = 12.sp, color = ServifyTextMuted)
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = "${prof.trabajosCompletados}",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp,
+                                        color = ServifyTextTitle
+                                    )
+                                    Text("Completados", fontSize = 12.sp, color = ServifyTextMuted)
+                                }
+                            }
+                        }
+
+                        if (!prof.biografia.isNullOrBlank()) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Acerca de",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    color = ServifyTextTitle
+                                )
+                                Text(
+                                    text = prof.biografia,
+                                    fontSize = 14.sp,
+                                    color = ServifyTextMuted
+                                )
+                            }
+                        }
+
+                        if (prof.especialidades.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Especialidades",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    color = ServifyTextTitle
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    prof.especialidades.forEach { esp ->
+                                        Surface(
+                                            color = ServifyBackground,
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, ServifyBorder)
+                                        ) {
+                                            Text(
+                                                text = esp,
+                                                fontSize = 12.sp,
+                                                color = ServifyTextTitle,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (prof.resenas.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Reseñas recientes",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    color = ServifyTextTitle
+                                )
+                                prof.resenas.take(3).forEach { r ->
+                                    Surface(
+                                        color = ServifyBackground,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, ServifyBorder),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = r.autorNombre,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 12.sp,
+                                                    color = ServifyTextTitle
+                                                )
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        Icons.Default.Star,
+                                                        contentDescription = null,
+                                                        tint = ServifyStarYellow,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(Modifier.width(2.dp))
+                                                    Text(
+                                                        text = "${r.calificacion}.0",
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = ServifyTextTitle
+                                                    )
+                                                }
+                                            }
+                                            if (!r.comentario.isNullOrBlank()) {
+                                                Text(
+                                                    text = r.comentario,
+                                                    fontSize = 12.sp,
+                                                    color = ServifyTextMuted,
+                                                    maxLines = 3,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    viewModel.perfilClienteOtro != null -> {
+                        val cli = viewModel.perfilClienteOtro!!
+                        Box(contentAlignment = Alignment.BottomEnd) {
+                            AvatarUsuario(
+                                nombre = cli.nombre,
+                                fotoUrl = cli.fotoUrl ?: fotoOtro,
+                                tamano = 82.dp
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .background(ServifySurface, CircleShape)
+                                    .padding(2.dp)
+                                    .background(
+                                        if (viewModel.otroEstaEnLinea) Color(0xFF22C55E) else Color(0xFF9CA3AF),
+                                        CircleShape
+                                    )
+                            )
+                        }
+
+                        Text(
+                            text = cli.nombre,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            color = ServifyTextTitle
+                        )
+
+                        Surface(
+                            color = ServifyBluePrimary.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                text = "Cliente en Servify",
+                                color = ServifyBluePrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+                        }
+
+                        IndicadorEstadoLinea(
+                            estaEnLinea = viewModel.otroEstaEnLinea,
+                            mostrarTexto = true,
+                            tamanoPunto = 8.dp,
+                            tamanoTexto = 12.sp
+                        )
+
+                        if (!cli.miembroDesde.isNullOrBlank()) {
+                            Text(
+                                text = "Miembro desde ${fechaCorta(cli.miembroDesde)}",
+                                fontSize = 12.sp,
+                                color = ServifyTextMuted
+                            )
+                        }
+
+                        Surface(
+                            color = ServifyBackground,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, ServifyBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = String.format(Locale.US, "★ %.1f", cli.calificacion),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp,
+                                        color = ServifyTextTitle
+                                    )
+                                    Text("${cli.totalResenas} reseñas", fontSize = 12.sp, color = ServifyTextMuted)
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = "${cli.solicitudesPublicadas}",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp,
+                                        color = ServifyTextTitle
+                                    )
+                                    Text("Publicadas", fontSize = 12.sp, color = ServifyTextMuted)
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = "${cli.solicitudesCompletadas}",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp,
+                                        color = ServifyTextTitle
+                                    )
+                                    Text("Completadas", fontSize = 12.sp, color = ServifyTextMuted)
+                                }
+                            }
+                        }
+
+                        if (cli.resenas.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Reseñas recientes",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    color = ServifyTextTitle
+                                )
+                                cli.resenas.take(3).forEach { r ->
+                                    Surface(
+                                        color = ServifyBackground,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, ServifyBorder),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = r.autorNombre,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 12.sp,
+                                                    color = ServifyTextTitle
+                                                )
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        Icons.Default.Star,
+                                                        contentDescription = null,
+                                                        tint = ServifyStarYellow,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(Modifier.width(2.dp))
+                                                    Text(
+                                                        text = "${r.calificacion}.0",
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = ServifyTextTitle
+                                                    )
+                                                }
+                                            }
+                                            if (!r.solicitudTitulo.isNullOrBlank()) {
+                                                Text(
+                                                    text = "Servicio: ${r.solicitudTitulo}",
+                                                    fontSize = 11.sp,
+                                                    color = ServifyBluePrimary,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            }
+                                            if (!r.comentario.isNullOrBlank()) {
+                                                Text(
+                                                    text = r.comentario,
+                                                    fontSize = 12.sp,
+                                                    color = ServifyTextMuted,
+                                                    maxLines = 3,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = { mostrarPerfilModal = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = ServifyBluePrimary),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Cerrar", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
