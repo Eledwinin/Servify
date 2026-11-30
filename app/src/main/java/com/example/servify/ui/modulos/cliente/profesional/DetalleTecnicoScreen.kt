@@ -141,7 +141,10 @@ fun DetalleTecnicoScreen(
                             .verticalScroll(rememberScrollState())
                             .padding(16.dp)
                     ) {
-                        PerfilTecnicoContenido(state.tecnico!!)
+                        PerfilTecnicoContenido(
+                            perfil = state.tecnico!!,
+                            fotosPortafolio = state.fotosPortafolio
+                        )
                     }
                 }
             }

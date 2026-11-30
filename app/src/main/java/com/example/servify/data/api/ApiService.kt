@@ -129,6 +129,18 @@ interface ApiService {
     @GET("api/users/portafolio")
     suspend fun obtenerPortafolio(@Header("Authorization") token: String): Response<List<FotoPortafolioResponse>>
 
+    @GET("api/users/portafolio/{tecnicoId}")
+    suspend fun obtenerPortafolioTecnico(
+        @Header("Authorization") token: String,
+        @Path("tecnicoId") tecnicoId: Int
+    ): Response<List<FotoPortafolioResponse>>
+
+    @GET("api/users/{tecnicoId}/portafolio")
+    suspend fun obtenerPortafolioTecnicoAlt(
+        @Header("Authorization") token: String,
+        @Path("tecnicoId") tecnicoId: Int
+    ): Response<List<FotoPortafolioResponse>>
+
     @Multipart
     @POST("api/users/portafolio")
     suspend fun subirFotoPortafolio(

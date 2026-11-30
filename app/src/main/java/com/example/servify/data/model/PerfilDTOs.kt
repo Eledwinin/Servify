@@ -1,5 +1,6 @@
 package com.example.servify.data.model
 
+import com.example.servify.data.api.FotoPortafolioResponse
 import com.google.gson.annotations.SerializedName
 
 data class ActualizarPerfilRequest(
@@ -76,7 +77,9 @@ data class ProfesionalPerfil(
     @SerializedName("especialidades") val especialidades: List<String> = emptyList(),
     @SerializedName("trabajosCompletados") val trabajosCompletados: Int = 0,
     @SerializedName("esVip") val esVip: Int = 0,
-    @SerializedName("resenas") val resenas: List<ResenaItem> = emptyList()
+    @SerializedName("resenas") val resenas: List<ResenaItem> = emptyList(),
+    @SerializedName("portafolio", alternate = ["fotos_portafolio", "portafolioFotos", "fotosPortafolio", "fotos_trabajo"])
+    val portafolio: List<FotoPortafolioResponse> = emptyList()
 )
 
 data class ResenaItem(

@@ -61,6 +61,7 @@ fun EditarPerfilTrabajadorScreen(
 
     Scaffold(
         containerColor = ServifyBackground,
+        contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
                 title = {
@@ -91,7 +92,12 @@ fun EditarPerfilTrabajadorScreen(
         }
     ) { paddingValues ->
         if (uiState.isLoading && uiState.nombre.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentAlignment = Alignment.Center
+            ) {
                 CircularProgressIndicator(color = ServifyBlueLight)
             }
         } else {
@@ -99,6 +105,8 @@ fun EditarPerfilTrabajadorScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
+                    .consumeWindowInsets(paddingValues)
+                    .imePadding()
                     .verticalScroll(scrollState)
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -121,7 +129,9 @@ fun EditarPerfilTrabajadorScreen(
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         // Correo Electrónico (Bloqueado)
@@ -266,7 +276,9 @@ fun EditarPerfilTrabajadorScreen(
                 Button(
                     onClick = { viewModel.guardarCambios(token) },
                     enabled = !uiState.isLoading,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = ServifyBluePrimary, contentColor = Color.White)
                 ) {
@@ -280,13 +292,16 @@ fun EditarPerfilTrabajadorScreen(
                 OutlinedButton(
                     onClick = onNavigateBack,
                     enabled = !uiState.isLoading,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = ServifyTextTitle, containerColor = ServifySurface),
                     border = ButtonDefaults.outlinedButtonBorder.copy(brush = SolidColor(ServifyBorder))
                 ) {
                     Text("Cancelar", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
+
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }

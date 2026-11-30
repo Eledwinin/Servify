@@ -22,12 +22,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.example.servify.data.SessionManager
 import com.example.servify.data.api.FotoPortafolioResponse
 import com.example.servify.data.model.UsuarioModel
 import com.example.servify.ui.componentes.cards.TarjetaBase
 import com.example.servify.ui.componentes.indicadores.AvatarUsuario
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.window.Dialog
 import com.example.servify.ui.modulos.modulos_compartidos.messages.ChatConfig
 import com.example.servify.ui.theme.*
 
@@ -413,6 +420,8 @@ fun TarjetaPortafolio(
     onEliminar: (Int) -> Unit
 ) {
     val c = rememberPerfilColores()
+    var fotoAmpliadaUrl by remember { mutableStateOf<String?>(null) }
+
     TarjetaBase {
         Row(
             Modifier.fillMaxWidth(),
@@ -465,7 +474,9 @@ fun TarjetaPortafolio(
                             model = url,
                             contentDescription = "Trabajo técnico",
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable { fotoAmpliadaUrl = url }
                         )
                         IconButton(
                             onClick = { onEliminar(foto.id) },
@@ -478,6 +489,46 @@ fun TarjetaPortafolio(
                             Icon(Icons.Default.Close, "Eliminar foto", tint = Color.White, modifier = Modifier.size(14.dp))
                         }
                     }
+                }
+            }
+        }
+    }
+
+    fotoAmpliadaUrl?.let { urlAmpliada ->
+        Dialog(
+            onDismissRequest = { fotoAmpliadaUrl = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.94f))
+                    .clickable { fotoAmpliadaUrl = null },
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(
+                    model = urlAmpliada,
+                    contentDescription = "Vista ampliada del trabajo",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.85f)
+                        .padding(16.dp)
+                        .clickable(enabled = false) {}
+                )
+
+                IconButton(
+                    onClick = { fotoAmpliadaUrl = null },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 40.dp, end = 20.dp)
+                        .background(Color.White.copy(alpha = 0.2f), CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Cerrar vista ampliada",
+                        tint = Color.White
+                    )
                 }
             }
         }

@@ -3,6 +3,7 @@ package com.example.servify.ui.modulos.cliente.profesional
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.servify.data.SessionManager
+import com.example.servify.data.api.FotoPortafolioResponse
 import com.example.servify.data.model.ProfesionalPerfil
 import com.example.servify.data.repository.SolicitudesRepository
 import com.example.servify.data.repository.UsuarioRepository
@@ -15,6 +16,7 @@ import kotlinx.coroutines.launch
 data class DetalleTecnicoUiState(
     val isLoading: Boolean = false,
     val tecnico: ProfesionalPerfil? = null,
+    val fotosPortafolio: List<FotoPortafolioResponse> = emptyList(),
     val error: String? = null,
     val enviandoSolicitud: Boolean = false,
     val enviadoExitoso: Boolean = false
@@ -35,8 +37,31 @@ class DetalleTecnicoViewModel(
             val resultado = usuarioRepository.obtenerPerfilProfesional(idTecnico.toString())
 
             resultado.onSuccess { tecnicoData ->
+                var fotosPortafolio = tecnicoData.portafolio.orEmpty()
+                val token = SessionManager.token
+
+                if (!token.isNullOrEmpty()) {
+                    val resPortafolio = usuarioRepository.obtenerPortafolioTecnico(token, idTecnico)
+                    resPortafolio.onSuccess { fotosExtra ->
+                        if (fotosExtra.isNotEmpty()) {
+                            val mapaFotos = (fotosPortafolio + fotosExtra).associateBy { it.id }
+                            fotosPortafolio = mapaFotos.values.toList()
+                        }
+                    }
+                }
+
+                val tecnicoFinal = if (tecnicoData.portafolio.isNullOrEmpty() && fotosPortafolio.isNotEmpty()) {
+                    tecnicoData.copy(portafolio = fotosPortafolio)
+                } else {
+                    tecnicoData
+                }
+
                 _uiState.update {
-                    it.copy(isLoading = false, tecnico = tecnicoData)
+                    it.copy(
+                        isLoading = false,
+                        tecnico = tecnicoFinal,
+                        fotosPortafolio = fotosPortafolio
+                    )
                 }
             }.onFailure { error ->
                 _uiState.update {

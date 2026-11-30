@@ -180,6 +180,24 @@ class UsuarioRepository(
         }
     }
 
+    suspend fun obtenerPortafolioTecnico(token: String, tecnicoId: Int): Result<List<FotoPortafolioResponse>> {
+        return withContext(Dispatchers.IO) {
+            try {
+                var respuesta = apiService.obtenerPortafolioTecnico("Bearer $token", tecnicoId)
+                if (!respuesta.isSuccessful) {
+                    respuesta = apiService.obtenerPortafolioTecnicoAlt("Bearer $token", tecnicoId)
+                }
+                if (respuesta.isSuccessful && respuesta.body() != null) {
+                    Result.success(respuesta.body()!!)
+                } else {
+                    Result.success(emptyList())
+                }
+            } catch (e: Exception) {
+                Result.success(emptyList())
+            }
+        }
+    }
+
     suspend fun subirFotoPortafolio(
         context: Context,
         token: String,
