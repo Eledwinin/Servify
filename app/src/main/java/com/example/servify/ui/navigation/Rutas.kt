@@ -22,6 +22,7 @@ sealed class Rutas(val ruta: String) {
     object PoliticasPrivacidad : Rutas("politicas_privacidad")
 
     object AyudaSoporte : Rutas("ayuda_soporte")
+    object ReportesSoporte : Rutas("reportes_soporte")
 
     // Pestañas principales
     object Home : Rutas("home")

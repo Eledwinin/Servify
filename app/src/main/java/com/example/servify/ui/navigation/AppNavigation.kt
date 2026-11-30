@@ -66,6 +66,7 @@ import com.example.servify.ui.modulos.modulos_compartidos.perfil.FotoPerfilViewM
 import com.example.servify.ui.modulos.modulos_compartidos.perfil.PerfilClienteScreen
 import com.example.servify.ui.modulos.modulos_compartidos.perfil.PerfilScreen
 import com.example.servify.ui.modulos.modulos_compartidos.perfil.PerfilViewModel
+import com.example.servify.ui.modulos.modulos_compartidos.perfil.ReportesSoporteScreen
 import com.example.servify.ui.modulos.modulos_compartidos.perfil.ResenasScreen
 import com.example.servify.ui.modulos.trabajador.agenda.AgendaTecnicoScreen
 import com.example.servify.ui.modulos.trabajador.gestion_perfil.EditarPerfilTrabajadorScreen
@@ -106,7 +107,6 @@ fun MainTabScreen(navController: NavController, paginaInicial: Int = 0) {
         }
     }
 
-    // Recalcula cuántas directas respondidas aún no ha visto el cliente
     LaunchedEffect(solicitudesViewModel.solicitudes, pagerState.currentPage, esTecnico) {
         if (esTecnico) {
             badgeActividad = 0
@@ -114,7 +114,6 @@ fun MainTabScreen(navController: NavController, paginaInicial: Int = 0) {
         }
         val respondidas = solicitudesViewModel.solicitudes.filter { esDirectaRespondida(it) }
         if (pagerState.currentPage == 1) {
-            // Al entrar a Actividad, marcamos todas las respondidas como vistas y limpiamos el badge
             if (respondidas.isNotEmpty()) {
                 val actuales = prefs.getStringSet("claves_vistas", emptySet()) ?: emptySet()
                 val nuevoSet = HashSet(actuales).apply {
@@ -245,7 +244,7 @@ fun AppNavigation() {
                 )
             }
 
-            composable(Rutas.Resenas.ruta) { backStackEntry ->
+            composable(Rutas.Resenas.ruta) {
                 val perfilViewModel: PerfilViewModel = viewModel()
 
                 LaunchedEffect(Unit) {
@@ -370,6 +369,13 @@ fun AppNavigation() {
 
             composable(route = Rutas.AyudaSoporte.ruta) {
                 AyudaSoporteScreen(
+                    onBackClick = { navController.popBackStack() },
+                    onIrAReportes = { navController.navigate(Rutas.ReportesSoporte.ruta) }
+                )
+            }
+
+            composable(route = Rutas.ReportesSoporte.ruta) {
+                ReportesSoporteScreen(
                     onBackClick = { navController.popBackStack() }
                 )
             }

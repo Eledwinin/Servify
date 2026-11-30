@@ -1,8 +1,5 @@
 package com.example.servify.ui.modulos.modulos_compartidos.auth
 
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,7 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GppBad
@@ -22,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,9 +43,9 @@ private data class PreguntaFrecuente(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AyudaSoporteScreen(
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    onIrAReportes: () -> Unit = {}
 ) {
-    val context = LocalContext.current
     var cargandoAvisos by remember { mutableStateOf(true) }
     var avisosModeracion by remember { mutableStateOf<List<AvisoModeracion>>(emptyList()) }
     var faqExpandida by remember { mutableStateOf<Int?>(0) }
@@ -152,9 +148,6 @@ fun AyudaSoporteScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp)
         ) {
-            // ==========================================
-            // SECCIÓN 1: AVISOS DE ADMINISTRACIÓN / MODERACIÓN
-            // ==========================================
             item {
                 Text(
                     text = "Avisos de Administración",
@@ -320,9 +313,6 @@ fun AyudaSoporteScreen(
                 }
             }
 
-            // ==========================================
-            // SECCIÓN 2: PREGUNTAS FRECUENTES (FAQ)
-            // ==========================================
             item {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -385,9 +375,6 @@ fun AyudaSoporteScreen(
                 }
             }
 
-            // ==========================================
-            // SECCIÓN 3: CONTACTO DIRECTO CON SOPORTE
-            // ==========================================
             item {
                 Spacer(modifier = Modifier.height(6.dp))
                 Card(
@@ -409,27 +396,13 @@ fun AyudaSoporteScreen(
                             color = ServifyTextTitle
                         )
                         Text(
-                            text = "Si tienes dudas sobre una moderación o un problema con un servicio, escríbenos directamente.",
+                            text = "Si tienes dudas sobre una moderación, apelación o un problema con un servicio, envía un reporte directo al administrador y recibe respuesta aquí mismo.",
                             fontSize = 12.sp,
                             color = ServifyTextMuted,
                             lineHeight = 17.sp
                         )
                         Button(
-                            onClick = {
-                                val intent = Intent(Intent.ACTION_SENDTO).apply {
-                                    data = Uri.parse("mailto:soporte@servify.app")
-                                    putExtra(Intent.EXTRA_SUBJECT, "Soporte / Apelación Servify")
-                                }
-                                try {
-                                    context.startActivity(intent)
-                                } catch (_: Exception) {
-                                    Toast.makeText(
-                                        context,
-                                        "Correo de soporte: soporte@servify.app",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
-                            },
+                            onClick = onIrAReportes,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(46.dp),
@@ -437,14 +410,14 @@ fun AyudaSoporteScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = ServifyBluePrimary)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Email,
+                                imageVector = Icons.AutoMirrored.Filled.Chat,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Contactar a Soporte",
+                                text = "Reportar o contactar al Admin",
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
                                 fontSize = 14.sp

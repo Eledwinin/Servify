@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.servify.data.SessionManager
 import com.example.servify.data.api.AgendaItemResponse
 import com.example.servify.data.api.RetrofitClient
+import com.example.servify.data.model.CancelarSolicitudRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -22,11 +23,21 @@ class AgendaTecnicoViewModel : ViewModel() {
     var isRefreshing by mutableStateOf(false)
         private set
 
+    var cancelando by mutableStateOf(false)
+        private set
+
+    var mensajeFeedback by mutableStateOf<String?>(null)
+        private set
+
     var errorMensaje by mutableStateOf<String?>(null)
         private set
 
     init {
         cargarAgenda()
+    }
+
+    fun limpiarFeedback() {
+        mensajeFeedback = null
     }
 
     fun cargarAgenda() {
@@ -73,6 +84,38 @@ class AgendaTecnicoViewModel : ViewModel() {
             } catch (_: Exception) {
             } finally {
                 isRefreshing = false
+            }
+        }
+    }
+
+    fun cancelarAcuerdoPorEmergencia(postulacionId: Int, motivo: String, onSuccess: () -> Unit) {
+        val token = SessionManager.token ?: return
+        if (motivo.isBlank()) {
+            mensajeFeedback = "Debes escribir el motivo por el cual no puedes realizar el servicio"
+            return
+        }
+
+        viewModelScope.launch {
+            cancelando = true
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    RetrofitClient.instance.cancelarPostulacionTecnico(
+                        token = "Bearer $token",
+                        id = postulacionId,
+                        body = CancelarSolicitudRequest(motivo = motivo.trim())
+                    )
+                }
+                if (res.isSuccessful) {
+                    mensajeFeedback = res.body()?.mensaje ?: "Acuerdo cancelado y reportado"
+                    cargarAgenda()
+                    onSuccess()
+                } else {
+                    mensajeFeedback = "No se pudo cancelar (${res.code()})"
+                }
+            } catch (e: Exception) {
+                mensajeFeedback = "Error de red: ${e.localizedMessage ?: "Intenta de nuevo"}"
+            } finally {
+                cancelando = false
             }
         }
     }

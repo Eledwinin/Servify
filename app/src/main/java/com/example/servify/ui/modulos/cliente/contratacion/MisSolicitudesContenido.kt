@@ -114,7 +114,6 @@ fun MisSolicitudesContenido(
         directasRespondidas.count { !clavesVistasTab.contains(claveVista(it)) }
     }
 
-    // Al abrir la pestaña Directas (índice 2), marca todas las respondidas como vistas y limpia el badge
     LaunchedEffect(pestañaSeleccionada, directasRespondidas) {
         if (pestañaSeleccionada == 2 && directasRespondidas.isNotEmpty()) {
             val nuevoSet = HashSet(clavesVistasTab).apply {
@@ -412,7 +411,6 @@ fun MisSolicitudesContenido(
                                         }
 
                                         estadoLower in listOf("cancelado", "cancelada", "rechazado", "rechazada") -> {
-                                            // Solicitud cancelada, rechazada o dada de baja: no navega
                                         }
 
                                         else -> {
@@ -477,13 +475,20 @@ fun MisSolicitudesContenido(
                                         overflow = TextOverflow.Ellipsis
                                     )
 
-                                    val partesDesc = s.descripcion.split("[Dada de baja por Administración — Motivo:")
-                                    val descripcionLimpia = partesDesc[0].trim()
-                                    val motivoBajaAdmin = if (partesDesc.size > 1) {
-                                        partesDesc[1].removeSuffix("]").trim()
-                                    } else {
-                                        null
-                                    }
+                                    val regexAdmin = Regex("""\[Dada de baja por Administración — Motivo:\s*([^\]]+)]""")
+                                    val regexTecnico = Regex("""\[Acuerdo cancelado por técnico \(([^)]+)\) — Motivo:\s*([^\]]+)]""")
+
+                                    val matchAdmin = regexAdmin.find(s.descripcion)
+                                    val matchTecnico = regexTecnico.findAll(s.descripcion).lastOrNull()
+
+                                    val motivoBajaAdmin = matchAdmin?.groupValues?.getOrNull(1)?.trim()
+                                    val nombreTecCancelo = matchTecnico?.groupValues?.getOrNull(1)?.trim()
+                                    val motivoCancelacionTecnico = matchTecnico?.groupValues?.getOrNull(2)?.trim()
+
+                                    val descripcionLimpia = s.descripcion
+                                        .replace(regexAdmin, "")
+                                        .replace(regexTecnico, "")
+                                        .trim()
 
                                     if (descripcionLimpia.isNotBlank()) {
                                         if (pestañaSeleccionada == 2) {
@@ -521,6 +526,38 @@ fun MisSolicitudesContenido(
                                                 overflow = TextOverflow.Ellipsis,
                                                 lineHeight = 18.sp
                                             )
+                                        }
+                                    }
+
+                                    if (!motivoCancelacionTecnico.isNullOrBlank() && estadoLower == "pendiente") {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Surface(
+                                            color = Color(0xFFFFFBEB),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = "⚠️ Acuerdo cancelado por ${nombreTecCancelo ?: "el técnico"}",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFFB45309)
+                                                )
+                                                Text(
+                                                    text = "Motivo: $motivoCancelacionTecnico",
+                                                    fontSize = 12.sp,
+                                                    color = Color(0xFF78350F),
+                                                    lineHeight = 17.sp
+                                                )
+                                                Text(
+                                                    text = "Tu solicitud volvió a estar visible para que otros técnicos se postulen.",
+                                                    fontSize = 11.sp,
+                                                    color = Color(0xFF92400E)
+                                                )
+                                            }
                                         }
                                     }
 
@@ -827,7 +864,6 @@ fun MisSolicitudesContenido(
         }
     }
 
-    // Diálogo para cancelar solicitud y registrar el motivo hacia el panel del admin
     solicitudParaCancelar?.let { solicitud ->
         AlertDialog(
             onDismissRequest = { if (!viewModel.cancelandoSolicitud) solicitudParaCancelar = null },

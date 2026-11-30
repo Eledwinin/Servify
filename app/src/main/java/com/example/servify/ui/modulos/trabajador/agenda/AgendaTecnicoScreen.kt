@@ -1,5 +1,6 @@
 package com.example.servify.ui.modulos.trabajador.agenda
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,14 +55,21 @@ fun AgendaTecnicoScreen(
     }
 
     var mesActual by remember {
-        mutableStateOf(
-            Calendar.getInstance().apply {
-                set(Calendar.DAY_OF_MONTH, 1)
-            }
-        )
+        mutableStateOf(Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) })
     }
     var fechaSeleccionadaIso by remember { mutableStateOf(hoyIso) }
     var mostrarTodos by remember { mutableStateOf(false) }
+
+    var itemACancelar by remember { mutableStateOf<AgendaItemResponse?>(null) }
+    var motivoCancelacion by remember { mutableStateOf("") }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(viewModel.mensajeFeedback) {
+        viewModel.mensajeFeedback?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.limpiarFeedback()
+        }
+    }
 
     val fechasVisitas = remember(viewModel.itemsAgenda) {
         viewModel.itemsAgenda.mapNotNull { it.fecha_visita }.toSet()
@@ -85,7 +93,72 @@ fun AgendaTecnicoScreen(
         }
     }
 
+    if (itemACancelar != null) {
+        val seleccionado = itemACancelar!!
+        AlertDialog(
+            onDismissRequest = { if (!viewModel.cancelando) itemACancelar = null },
+            containerColor = ServifySurface,
+            title = {
+                Text(
+                    "Cancelar servicio acordado",
+                    color = ServifyTextTitle,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Explica al cliente y al administrador el motivo o emergencia por la que ya no puedes realizar \"${seleccionado.titulo}\":",
+                        color = ServifyTextMuted,
+                        fontSize = 13.sp
+                    )
+                    OutlinedTextField(
+                        value = motivoCancelacion,
+                        onValueChange = { motivoCancelacion = it },
+                        placeholder = { Text("Ej. Surgió una emergencia médica / imprevisto de fuerza mayor") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = ServifyTextTitle,
+                            unfocusedTextColor = ServifyTextTitle,
+                            focusedBorderColor = ServifyDanger,
+                            unfocusedBorderColor = ServifyBorder
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val postId = seleccionado.postulacion_id ?: return@Button
+                        viewModel.cancelarAcuerdoPorEmergencia(postId, motivoCancelacion) {
+                            itemACancelar = null
+                            motivoCancelacion = ""
+                        }
+                    },
+                    enabled = !viewModel.cancelando && motivoCancelacion.isNotBlank() && seleccionado.postulacion_id != null,
+                    colors = ButtonDefaults.buttonColors(containerColor = ServifyDanger)
+                ) {
+                    Text(
+                        if (viewModel.cancelando) "Enviando..." else "Confirmar cancelación",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { itemACancelar = null },
+                    enabled = !viewModel.cancelando
+                ) {
+                    Text("Volver", color = ServifyTextMuted)
+                }
+            }
+        )
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -138,152 +211,152 @@ fun AgendaTecnicoScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-            // Calendario mensual con indicadores visuales de Visita y Entrega
-            item {
-                CalendarioAgendaMarcado(
-                    mesActual = mesActual,
-                    fechaSeleccionadaIso = fechaSeleccionadaIso,
-                    hoyIso = hoyIso,
-                    fechasVisitas = fechasVisitas,
-                    fechasEntregas = fechasEntregas,
-                    onCambiarMes = { delta ->
-                        mesActual = (mesActual.clone() as Calendar).apply {
-                            add(Calendar.MONTH, delta)
-                        }
-                    },
-                    onSeleccionarDia = { nuevaFechaIso ->
-                        fechaSeleccionadaIso = nuevaFechaIso
-                        mostrarTodos = false
-                    }
-                )
-            }
-
-            // Barra de filtro: Fecha seleccionada vs Ver todos
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (mostrarTodos) "Todos los compromisos" else "Agenda del $fechaSeleccionadaBonita",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = ServifyTextTitle
-                    )
-
-                    FilterChip(
-                        selected = mostrarTodos,
-                        onClick = { mostrarTodos = !mostrarTodos },
-                        label = {
-                            Text(
-                                text = if (mostrarTodos) "Filtrar por día" else "Ver todos (${viewModel.itemsAgenda.size})",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                item {
+                    CalendarioAgendaMarcado(
+                        mesActual = mesActual,
+                        fechaSeleccionadaIso = fechaSeleccionadaIso,
+                        hoyIso = hoyIso,
+                        fechasVisitas = fechasVisitas,
+                        fechasEntregas = fechasEntregas,
+                        onCambiarMes = { delta ->
+                            mesActual = (mesActual.clone() as Calendar).apply {
+                                add(Calendar.MONTH, delta)
+                            }
                         },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = ServifySurface,
-                            selectedContainerColor = ServifyBluePrimary,
-                            labelColor = ServifyBlueLight,
-                            selectedLabelColor = Color.White
-                        )
+                        onSeleccionarDia = { nuevaFechaIso ->
+                            fechaSeleccionadaIso = nuevaFechaIso
+                            mostrarTodos = false
+                        }
                     )
                 }
-            }
 
-            when {
-                viewModel.cargando -> {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(color = ServifyBluePrimary)
-                        }
-                    }
-                }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (mostrarTodos) "Todos los compromisos" else "Agenda del $fechaSeleccionadaBonita",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ServifyTextTitle
+                        )
 
-                viewModel.errorMensaje != null -> {
-                    item {
-                        Surface(
-                            color = ServifyDangerBg,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(viewModel.errorMensaje!!, color = ServifyDanger, fontSize = 13.sp)
-                                TextButton(onClick = { viewModel.cargarAgenda() }) {
-                                    Text("Reintentar", color = ServifyBlueLight, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                eventosFiltrados.isEmpty() -> {
-                    item {
-                        Surface(
-                            color = ServifySurface,
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(28.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.EventBusy,
-                                    contentDescription = null,
-                                    tint = ServifyTextMuted,
-                                    modifier = Modifier.size(38.dp)
-                                )
+                        FilterChip(
+                            selected = mostrarTodos,
+                            onClick = { mostrarTodos = !mostrarTodos },
+                            label = {
                                 Text(
-                                    text = if (mostrarTodos) "Aún no tienes trabajos agendados" else "Sin visitas ni entregas para este día",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    color = ServifyTextTitle
-                                )
-                                Text(
-                                    text = "Toca un día marcado en el calendario o presiona \"Ver todos\".",
+                                    text = if (mostrarTodos) "Filtrar por día" else "Ver todos (${viewModel.itemsAgenda.size})",
                                     fontSize = 12.sp,
-                                    color = ServifyTextMuted,
-                                    textAlign = TextAlign.Center
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                            }
-                        }
-                    }
-                }
-
-                else -> {
-                    items(eventosFiltrados, key = { it.solicitud_id }) { item ->
-                        TarjetaEventoAgenda(
-                            item = item,
-                            fechaReferenciaIso = if (mostrarTodos) null else fechaSeleccionadaIso,
-                            onAbrirChat = {
-                                item.conversacion_id?.let { convId ->
-                                    navController.navigate(Rutas.Chat.crearRuta(convId, item.cliente_nombre))
-                                }
                             },
-                            onAbrirMapa = {
-                                val lat = item.latitud
-                                val lng = item.longitud
-                                if (lat != null && lng != null && lat != 0.0 && lng != 0.0) {
-                                    navController.navigate(Rutas.Mapa.crearRuta(lat, lng, item.titulo))
-                                }
-                            }
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = ServifySurface,
+                                selectedContainerColor = ServifyBluePrimary,
+                                labelColor = ServifyBlueLight,
+                                selectedLabelColor = Color.White
+                            )
                         )
                     }
                 }
+
+                when {
+                    viewModel.cargando -> {
+                        item {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = ServifyBluePrimary)
+                            }
+                        }
+                    }
+
+                    viewModel.errorMensaje != null -> {
+                        item {
+                            Surface(
+                                color = ServifyDangerBg,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(viewModel.errorMensaje!!, color = ServifyDanger, fontSize = 13.sp)
+                                    TextButton(onClick = { viewModel.cargarAgenda() }) {
+                                        Text("Reintentar", color = ServifyBlueLight, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    eventosFiltrados.isEmpty() -> {
+                        item {
+                            Surface(
+                                color = ServifySurface,
+                                shape = RoundedCornerShape(20.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(28.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.EventBusy,
+                                        contentDescription = null,
+                                        tint = ServifyTextMuted,
+                                        modifier = Modifier.size(38.dp)
+                                    )
+                                    Text(
+                                        text = if (mostrarTodos) "Aún no tienes trabajos agendados" else "Sin visitas ni entregas para este día",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        color = ServifyTextTitle
+                                    )
+                                    Text(
+                                        text = "Toca un día marcado en el calendario o presiona \"Ver todos\".",
+                                        fontSize = 12.sp,
+                                        color = ServifyTextMuted,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        items(eventosFiltrados, key = { it.solicitud_id }) { item ->
+                            TarjetaEventoAgenda(
+                                item = item,
+                                fechaReferenciaIso = if (mostrarTodos) null else fechaSeleccionadaIso,
+                                onAbrirChat = {
+                                    item.conversacion_id?.let { convId ->
+                                        navController.navigate(Rutas.Chat.crearRuta(convId, item.cliente_nombre))
+                                    }
+                                },
+                                onAbrirMapa = {
+                                    val lat = item.latitud
+                                    val lng = item.longitud
+                                    if (lat != null && lng != null && lat != 0.0 && lng != 0.0) {
+                                        navController.navigate(Rutas.Mapa.crearRuta(lat, lng, item.titulo))
+                                    }
+                                },
+                                onCancelarPorEmergencia = {
+                                    motivoCancelacion = ""
+                                    itemACancelar = item
+                                }
+                            )
+                        }
+                    }
+                }
             }
-        }
         }
     }
 }
@@ -305,7 +378,7 @@ private fun CalendarioAgendaMarcado(
 
     val anio = mesActual.get(Calendar.YEAR)
     val mes = mesActual.get(Calendar.MONTH)
-    val primerDiaSemana = mesActual.get(Calendar.DAY_OF_WEEK) - 1 // 0 = Domingo
+    val primerDiaSemana = mesActual.get(Calendar.DAY_OF_WEEK) - 1
     val diasEnMes = mesActual.getActualMaximum(Calendar.DAY_OF_MONTH)
 
     val celdas = remember(anio, mes) {
@@ -325,7 +398,6 @@ private fun CalendarioAgendaMarcado(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Cabecera del mes y flechas
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -347,7 +419,6 @@ private fun CalendarioAgendaMarcado(
                 }
             }
 
-            // Encabezado D L M M J V S
             Row(modifier = Modifier.fillMaxWidth()) {
                 listOf("D", "L", "M", "M", "J", "V", "S").forEach { dia ->
                     Text(
@@ -361,7 +432,6 @@ private fun CalendarioAgendaMarcado(
                 }
             }
 
-            // Cuadrícula de días
             celdas.chunked(7).forEach { semana ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -438,20 +508,15 @@ private fun CalendarioAgendaMarcado(
                 }
             }
 
-            // Leyenda de indicadores
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(ColorVisita))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Visita", fontSize = 11.sp, color = ServifyTextMuted, fontWeight = FontWeight.Medium)
-
                 Spacer(modifier = Modifier.width(18.dp))
-
                 Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(ColorEntrega))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Entrega", fontSize = 11.sp, color = ServifyTextMuted, fontWeight = FontWeight.Medium)
@@ -465,10 +530,12 @@ private fun TarjetaEventoAgenda(
     item: AgendaItemResponse,
     fechaReferenciaIso: String?,
     onAbrirChat: () -> Unit,
-    onAbrirMapa: () -> Unit
+    onAbrirMapa: () -> Unit,
+    onCancelarPorEmergencia: () -> Unit
 ) {
     val esVisitaHoy = fechaReferenciaIso != null && item.fecha_visita == fechaReferenciaIso
     val esEntregaHoy = fechaReferenciaIso != null && item.fecha_entrega == fechaReferenciaIso
+    val esActivo = item.estado_solicitud.lowercase() in listOf("en_proceso", "aceptada", "aceptado")
 
     Card(
         colors = CardDefaults.cardColors(containerColor = ServifySurface),
@@ -573,6 +640,24 @@ private fun TarjetaEventoAgenda(
                         Spacer(Modifier.width(6.dp))
                         Text("Cómo llegar", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
+                }
+            }
+
+            if (esActivo && item.postulacion_id != null) {
+                OutlinedButton(
+                    onClick = onCancelarPorEmergencia,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, ServifyDanger.copy(alpha = 0.55f))
+                ) {
+                    Icon(Icons.Default.Cancel, null, modifier = Modifier.size(16.dp), tint = ServifyDanger)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Cancelar servicio por emergencia",
+                        color = ServifyDanger,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

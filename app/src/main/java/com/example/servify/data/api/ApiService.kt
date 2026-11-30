@@ -66,66 +66,42 @@ interface ApiService {
     @GET("api/categories")
     suspend fun getCategories(): Response<List<Categoria>>
 
-    // Endpoint para el login
     @POST("api/auth/login")
-    suspend fun login(
-        @Body request: LoginRequest
-    ): Response<LoginResponse>
+    suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
 
-    // Endpoint para Registro
     @POST("api/auth/register")
-    suspend fun registrarUsuario(
-        @Body request: RegisterRequest
-    ): Response<AuthResponse>
+    suspend fun registrarUsuario(@Body request: RegisterRequest): Response<AuthResponse>
 
-    // Endpoint para Solicitar Recuperación
     @POST("api/auth/solicitar-recuperacion")
-    suspend fun solicitarRecuperacion(
-        @Body request: SolicitarRecuperacionRequest
-    ): Response<MensajeResponse>
+    suspend fun solicitarRecuperacion(@Body request: SolicitarRecuperacionRequest): Response<MensajeResponse>
 
-    // Endpoint para Cambiar Contraseña
     @POST("api/auth/cambiar-password")
-    suspend fun cambiarPassword(
-        @Body request: CambiarPasswordRequest
-    ): Response<MensajeResponse>
+    suspend fun cambiarPassword(@Body request: CambiarPasswordRequest): Response<MensajeResponse>
 
-    // Endpoint para verificar el código OTP
     @POST("api/auth/verificar-codigo")
-    suspend fun verificarCodigoOtp(
-        @Body request: CambiarPasswordRequest
-    ): Response<MensajeResponse>
+    suspend fun verificarCodigoOtp(@Body request: CambiarPasswordRequest): Response<MensajeResponse>
 
-    // Endpoint para obtener el perfil del usuario autenticado
     @GET("api/users/perfil")
-    suspend fun getPerfil(
-        @Header("Authorization") token: String
-    ): Response<UsuarioModel>
+    suspend fun getPerfil(@Header("Authorization") token: String): Response<UsuarioModel>
 
-    // Endpoint para actualizar el perfil
     @PUT("api/users/perfil")
     suspend fun actualizarPerfil(
         @Header("Authorization") token: String,
         @Body request: ActualizarPerfilRequest
     ): Response<MensajeResponse>
 
-    // Endpoint para actualizar la ubicación GPS del usuario
     @PUT("api/users/perfil/ubicacion")
     suspend fun actualizarUbicacion(
         @Header("Authorization") token: String,
         @Body request: ActualizarUbicacionRequest
     ): Response<MensajeResponse>
 
-    // Para obtener el perfil del trabajador
     @GET("api/users/{id}")
-    suspend fun getPerfilProfesional(
-        @Path("id") id: String
-    ): Response<ProfesionalPerfil>
+    suspend fun getPerfilProfesional(@Path("id") id: String): Response<ProfesionalPerfil>
 
     @GET("api/chat/llamadas")
     suspend fun obtenerLlamadas(@Header("Authorization") token: String): Response<List<LlamadaItem>>
 
-    // Endpoint para listar todos los profesionales en el Home
     @GET("api/users/profesionales")
     suspend fun getProfesionales(): Response<List<ProfesionalPerfil>>
 
@@ -135,10 +111,7 @@ interface ApiService {
         @Body body: SolicitudVipDto
     ): Response<RespuestaVipDto>
 
-    // ==========================================
-    // MEMBRESÍAS Y PLANES (Estándar y VIP)
-    // ==========================================
-
+    // MEMBRESÍAS Y PLANES
     @POST("api/users/membresia/suscribir")
     suspend fun suscribirsePlan(
         @Header("Authorization") token: String,
@@ -146,27 +119,15 @@ interface ApiService {
     ): Response<SuscripcionResponse>
 
     @POST("api/users/membresia/cancelar")
-    suspend fun cancelarPlan(
-        @Header("Authorization") token: String
-    ): Response<MensajeResponse>
+    suspend fun cancelarPlan(@Header("Authorization") token: String): Response<MensajeResponse>
 
-    // ==========================================
-    // 1. ELIMINACIÓN DE CUENTA (Cliente y Técnico)
-    // ==========================================
-
+    // ELIMINACIÓN DE CUENTA
     @DELETE("api/users/perfil/eliminar")
-    suspend fun eliminarCuenta(
-        @Header("Authorization") token: String
-    ): Response<MensajeResponse>
+    suspend fun eliminarCuenta(@Header("Authorization") token: String): Response<MensajeResponse>
 
-    // ==========================================
-    // 2. PORTAFOLIO DE TRABAJOS (Exclusivo Técnicos)
-    // ==========================================
-
+    // PORTAFOLIO DE TRABAJOS
     @GET("api/users/portafolio")
-    suspend fun obtenerPortafolio(
-        @Header("Authorization") token: String
-    ): Response<List<FotoPortafolioResponse>>
+    suspend fun obtenerPortafolio(@Header("Authorization") token: String): Response<List<FotoPortafolioResponse>>
 
     @Multipart
     @POST("api/users/portafolio")
@@ -182,9 +143,7 @@ interface ApiService {
     ): Response<MensajeResponse>
 
     @GET("api/users/resenas")
-    suspend fun obtenerResenasUsuario(
-        @Header("Authorization") token: String
-    ): Response<List<Resena>>
+    suspend fun obtenerResenasUsuario(@Header("Authorization") token: String): Response<List<Resena>>
 
     // Solicitudes
     @POST("api/solicitudes")
@@ -224,20 +183,14 @@ interface ApiService {
         @Body body: CancelarSolicitudRequest
     ): Response<MensajeResponse>
 
-    // ==========================================
-    // PAGOS CON STRIPE (PaymentSheet)
-    // ==========================================
-
+    // PAGOS CON STRIPE
     @POST("api/pagos/crear-payment-sheet")
     suspend fun crearPaymentSheet(
         @Header("Authorization") token: String,
         @Body request: CrearPaymentSheetRequest
     ): Response<PaymentSheetResponse>
 
-    // ==========================================
     // CIERRE DE SERVICIO, QR Y RESEÑAS
-    // ==========================================
-
     @POST("api/solicitudes/{id}/iniciar-cierre")
     suspend fun iniciarCierre(
         @Header("Authorization") token: String,
@@ -257,10 +210,7 @@ interface ApiService {
         @Body request: ResenaRequest
     ): Response<GenericResponse>
 
-    // ==========================================
-    // CONTRATACIÓN DIRECTA (Cliente -> Técnico)
-    // ==========================================
-
+    // CONTRATACIÓN DIRECTA
     @POST("api/solicitudes/directas")
     suspend fun crearContratacionDirecta(
         @Header("Authorization") token: String,
@@ -318,6 +268,36 @@ interface ApiService {
         @Path("id") id: Int
     ): Response<MensajeResponse>
 
+    // Cancelación del técnico (propuesta pendiente o acuerdo aceptado con motivo)
+    @PUT("api/postulaciones/{id}/cancelar-tecnico")
+    suspend fun cancelarPostulacionTecnico(
+        @Header("Authorization") token: String,
+        @Path("id") id: Int,
+        @Body body: CancelarSolicitudRequest
+    ): Response<MensajeResponse>
+
+    // ==========================================
+    // REPORTES BIDIRECCIONALES (Usuario <-> Admin)
+    // ==========================================
+
+    @POST("api/reportes")
+    suspend fun crearReporteUsuario(
+        @Header("Authorization") token: String,
+        @Body body: CrearReporteRequest
+    ): Response<MensajeResponse>
+
+    @GET("api/reportes/mios")
+    suspend fun obtenerMisReportes(
+        @Header("Authorization") token: String
+    ): Response<List<ReporteSoporteItem>>
+
+    @POST("api/reportes/{id}/responder")
+    suspend fun responderReporte(
+        @Header("Authorization") token: String,
+        @Path("id") id: Int,
+        @Body body: ResponderReporteRequest
+    ): Response<MensajeResponse>
+
     // Chat / Mensajes
     @GET("api/chat/conversaciones")
     suspend fun obtenerConversaciones(
@@ -354,10 +334,7 @@ interface ApiService {
         @Header("Authorization") token: String
     ): Response<GananciasResumen>
 
-    // ==========================================
     // MÓDULO ADMINISTRADOR
-    // ==========================================
-
     @GET("api/admin/dashboard")
     suspend fun getDashboardStats(
         @Header("Authorization") token: String
@@ -440,6 +417,7 @@ data class SuscripcionResponse(
 )
 
 data class AgendaItemResponse(
+    val postulacion_id: Int? = null,
     val solicitud_id: Int,
     val titulo: String,
     val descripcion: String? = null,
@@ -456,4 +434,33 @@ data class AgendaItemResponse(
     val mensaje_postulacion: String? = null,
     val fecha_visita: String? = null,
     val fecha_entrega: String? = null
+)
+
+data class CrearReporteRequest(
+    val asunto: String,
+    val mensaje: String,
+    val solicitud_id: Int? = null
+)
+
+data class ResponderReporteRequest(
+    val mensaje: String
+)
+
+data class MensajeReporteItem(
+    val id: Int,
+    val emisor_id: Int,
+    val es_admin: Int = 0,
+    val mensaje: String,
+    val creado_en: String? = null,
+    val emisor_nombre: String? = null
+)
+
+data class ReporteSoporteItem(
+    val id: Int,
+    val solicitud_id: Int? = null,
+    val asunto: String,
+    val estado: String,
+    val creado_en: String? = null,
+    val actualizado_en: String? = null,
+    val mensajes: List<MensajeReporteItem> = emptyList()
 )

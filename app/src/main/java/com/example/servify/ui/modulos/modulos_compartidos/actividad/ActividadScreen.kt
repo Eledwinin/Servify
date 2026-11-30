@@ -6,6 +6,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -48,7 +51,7 @@ fun ActividadScreen(
 
     val launcherPermisos = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { /* Permiso otorgado o denegado por el usuario */ }
+    ) { }
 
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -83,6 +86,13 @@ fun ActividadScreen(
         viewModel.mensajeError?.let {
             Toast.makeText(context, it, Toast.LENGTH_LONG).show()
             viewModel.mensajeError = null
+        }
+    }
+
+    LaunchedEffect(viewModel.mensajeExito) {
+        viewModel.mensajeExito?.let {
+            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            viewModel.mensajeExito = null
         }
     }
 
@@ -156,8 +166,11 @@ private fun PostulacionesTecnico(
     viewModel: ActividadViewModel
 ) {
     val context = LocalContext.current
-    var pestañaSeleccionada by remember { mutableStateOf(0) } // 0 = En Curso, 1 = Historial
+    var pestañaSeleccionada by remember { mutableStateOf(0) }
     var filtroEstado by remember { mutableStateOf("TODAS") }
+
+    var postulacionACancelar by remember { mutableStateOf<MiPostulacion?>(null) }
+    var motivoTexto by remember { mutableStateOf("") }
 
     LaunchedEffect(pestañaSeleccionada) {
         filtroEstado = "TODAS"
@@ -198,6 +211,72 @@ private fun PostulacionesTecnico(
         FILTROS_TECNICO_EN_CURSO
     } else {
         FILTROS_TECNICO_HISTORIAL
+    }
+
+    postulacionACancelar?.let { item ->
+        val esAcuerdoAceptado = item.estado.equals("aceptada", ignoreCase = true)
+        AlertDialog(
+            onDismissRequest = { if (!viewModel.cancelando) postulacionACancelar = null },
+            containerColor = ServifySurface,
+            title = {
+                Text(
+                    text = if (esAcuerdoAceptado) "Cancelar servicio acordado" else "Retirar postulación",
+                    fontWeight = FontWeight.Bold,
+                    color = ServifyTextTitle
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (esAcuerdoAceptado) {
+                            "Ya tienes un acuerdo activo para \"${item.titulo}\". Explica el motivo o emergencia por la que ya no puedes realizarlo (se notificará al cliente y al administrador):"
+                        } else {
+                            "¿Ya no deseas participar en \"${item.titulo}\"? Puedes indicar un motivo opcional:"
+                        },
+                        fontSize = 13.sp,
+                        color = ServifyTextMuted
+                    )
+                    OutlinedTextField(
+                        value = motivoTexto,
+                        onValueChange = { motivoTexto = it },
+                        placeholder = {
+                            Text(
+                                if (esAcuerdoAceptado) "Ej. Emergencia médica / imprevisto..." else "Ej. Cambio de disponibilidad (opcional)"
+                            )
+                        },
+                        minLines = 2,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.cancelarPostulacionOAcuerdo(item, motivoTexto) {
+                            postulacionACancelar = null
+                            motivoTexto = ""
+                        }
+                    },
+                    enabled = !viewModel.cancelando && (!esAcuerdoAceptado || motivoTexto.isNotBlank()),
+                    colors = ButtonDefaults.buttonColors(containerColor = ServifyDanger)
+                ) {
+                    Text(
+                        if (viewModel.cancelando) "Cancelando..." else "Confirmar cancelación",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { postulacionACancelar = null },
+                    enabled = !viewModel.cancelando
+                ) {
+                    Text("Volver", color = ServifyTextMuted)
+                }
+            }
+        )
     }
 
     Column(
@@ -329,6 +408,8 @@ private fun PostulacionesTecnico(
                         val estSol = p.estadoSolicitud?.lowercase().orEmpty()
                         val estaCompletado = estSol in ESTADOS_COMPLETADO || estPost in ESTADOS_COMPLETADO
                         val estaCancelado = estSol in ESTADOS_CANCELADO || estPost == "cancelada"
+                        val puedeCancelar = (estPost == "pendiente" || estPost == "aceptada") &&
+                                !estaCompletado && !estaCancelado && estSol != "esperando_pago"
 
                         val (textoEstado, fondoEstado, colorTextoEstado) = when {
                             estaCompletado -> Triple("COMPLETADO", ServifyCianSoft, ServifyBluePrimary)
@@ -426,6 +507,27 @@ private fun PostulacionesTecnico(
                                         border = null
                                     ) {
                                         Text("Ver detalles ›", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    }
+                                }
+
+                                if (puedeCancelar) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            motivoTexto = ""
+                                            postulacionACancelar = p
+                                        },
+                                        modifier = Modifier.fillMaxWidth().height(40.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, ServifyDanger.copy(alpha = 0.55f))
+                                    ) {
+                                        Icon(Icons.Default.Cancel, null, tint = ServifyDanger, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = if (estPost == "aceptada") "Cancelar acuerdo por emergencia" else "Cancelar postulación",
+                                            color = ServifyDanger,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
+                                        )
                                     }
                                 }
                             }
