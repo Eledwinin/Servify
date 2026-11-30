@@ -106,6 +106,7 @@ data class MiPostulacion(
     @SerializedName("titulo") val titulo: String,
     @SerializedName("categoria_nombre") val categoriaNombre: String,
     @SerializedName("monto_propuesto") val montoPropuesto: Double,
+    @SerializedName("monto_final") val montoFinal: Double? = null,
     @SerializedName("estado") val estado: String,
     @SerializedName("estado_solicitud") val estadoSolicitud: String? = null,
     @SerializedName("conversacion_id") val conversacionId: Int? = null,

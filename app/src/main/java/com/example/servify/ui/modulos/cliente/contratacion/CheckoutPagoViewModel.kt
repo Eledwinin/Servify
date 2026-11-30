@@ -48,8 +48,10 @@ class CheckoutPagoViewModel(
                 val res = repository.obtenerDetalleSolicitud(token, solicitudId)
                 res.onSuccess { det ->
                     solicitud = det
-                    val montoInicial = det.presupuestoEstimado ?: 0.0
-                    if (montoInicial > 0.0 && montoTexto == "0.00") {
+                    val montoInicial = det.montoFinal?.takeIf { it > 0.0 }
+                        ?: det.presupuestoEstimado?.takeIf { it > 0.0 }
+                        ?: 0.0
+                    if (montoInicial > 0.0) {
                         montoTexto = String.format(java.util.Locale.US, "%.2f", montoInicial)
                     }
                 }.onFailure { err ->

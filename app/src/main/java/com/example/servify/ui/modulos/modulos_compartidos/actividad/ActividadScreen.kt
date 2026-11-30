@@ -39,6 +39,7 @@ import com.example.servify.ui.componentes.navegacion.TopBarConMenu
 import com.example.servify.ui.modulos.cliente.contratacion.MisSolicitudesContenido
 import com.example.servify.ui.navigation.Rutas
 import com.example.servify.ui.theme.*
+import java.util.Locale
 
 @Composable
 fun ActividadScreen(
@@ -411,6 +412,13 @@ private fun PostulacionesTecnico(
                         val puedeCancelar = (estPost == "pendiente" || estPost == "aceptada") &&
                                 !estaCompletado && !estaCancelado && estSol != "esperando_pago"
 
+                        val montoMostrar = if (estaCompletado) {
+                            p.montoFinal?.takeIf { it > 0.0 } ?: p.montoPropuesto
+                        } else {
+                            p.montoPropuesto
+                        }
+                        val etiquetaMonto = if (estaCompletado) "Monto final" else "Tu propuesta"
+
                         val (textoEstado, fondoEstado, colorTextoEstado) = when {
                             estaCompletado -> Triple("COMPLETADO", ServifyCianSoft, ServifyBluePrimary)
                             estaCancelado -> Triple("CANCELADA", ServifyDangerBg, ServifyDanger)
@@ -475,10 +483,10 @@ private fun PostulacionesTecnico(
                                 )
 
                                 Text(
-                                    text = "Tu propuesta: $%.2f".format(p.montoPropuesto),
+                                    text = "$etiquetaMonto: $%.2f".format(Locale.US, montoMostrar),
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = ServifyTextMuted
+                                    fontWeight = if (estaCompletado) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (estaCompletado) ServifyBluePrimary else ServifyTextMuted
                                 )
 
                                 Row(

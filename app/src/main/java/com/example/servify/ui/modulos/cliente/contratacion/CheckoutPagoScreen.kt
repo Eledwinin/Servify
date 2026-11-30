@@ -288,31 +288,52 @@ fun CheckoutPagoScreen(
 
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        // Campo editable para ajustar el monto en caso de acuerdo mutuo
-                        OutlinedTextField(
-                            value = viewModel.montoTexto,
-                            onValueChange = { nuevo ->
-                                // Permite números y un único punto decimal
-                                if (nuevo.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
-                                    viewModel.montoTexto = nuevo
-                                }
-                            },
-                            label = { Text("Monto acordado ($)", color = Color.White.copy(alpha = 0.7f)) },
-                            leadingIcon = {
-                                Icon(Icons.Default.Lock, contentDescription = null, tint = ServifyCianSoft)
-                            },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
-                                focusedBorderColor = ServifyCianSoft,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.4f),
-                                cursorColor = ServifyCianSoft
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
-                        )
+                        val tieneMontoAcordado = (viewModel.solicitud?.montoFinal ?: 0.0) > 0.0 ||
+                                (viewModel.solicitud?.presupuestoEstimado ?: 0.0) > 0.0
+
+                        if (tieneMontoAcordado) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = null,
+                                    tint = ServifyCianSoft,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Monto final acordado con el técnico",
+                                    fontSize = 12.sp,
+                                    color = ServifyCianSoft
+                                )
+                            }
+                        } else {
+                            OutlinedTextField(
+                                value = viewModel.montoTexto,
+                                onValueChange = { nuevo ->
+                                    // Permite números y un único punto decimal
+                                    if (nuevo.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
+                                        viewModel.montoTexto = nuevo
+                                    }
+                                },
+                                label = { Text("Monto acordado ($)", color = Color.White.copy(alpha = 0.7f)) },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Lock, contentDescription = null, tint = ServifyCianSoft)
+                                },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedBorderColor = ServifyCianSoft,
+                                    unfocusedBorderColor = Color.White.copy(alpha = 0.4f),
+                                    cursorColor = ServifyCianSoft
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                        }
                     }
                 }
 
