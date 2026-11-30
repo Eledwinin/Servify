@@ -3,6 +3,7 @@ package com.example.servify.ui.modulos.modulos_compartidos.auth
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,12 +46,19 @@ fun RegistroClienteScreen(
     var confirmarPassword by remember { mutableStateOf("") }
     var aceptoTerminos by remember { mutableStateOf(false) }
 
-    // Estado para controlar la visibilidad del modal de Términos y Condiciones
     var mostrarModalTerminos by remember { mutableStateOf(false) }
-    var mostrarModalPoliticas by remember {mutableStateOf(false)}
+    var mostrarModalPoliticas by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val estadoRegistro by viewModel.estadoRegistro.collectAsState()
+
+    val isDark = isSystemInDarkTheme()
+    val acentoColor = if (isDark) Color(0xFF60A5FA) else ServifyBluePrimary
+    val fondoPantalla = if (isDark) Color(0xFF06152B) else ServifyBackground
+    val fondoBotonAtras = if (isDark) Color(0xFF13294B) else ServifySurface
+    val textoTitulo = if (isDark) Color.White else ServifyTextTitle
+    val textoCuerpo = if (isDark) Color(0xFFE2E8F0) else ServifyTextBody
+    val textoSecundario = if (isDark) Color(0xFF94A3B8) else ServifyTextMuted
 
     LaunchedEffect(estadoRegistro) {
         when (val estado = estadoRegistro) {
@@ -66,7 +74,6 @@ fun RegistroClienteScreen(
 
     val scrollState = rememberScrollState()
 
-    // Validación blindada que ahora exige marcar obligatoriamente el checkbox de términos
     val formularioValido = nombre.isNotBlank() &&
             email.isNotBlank() &&
             telefono.isNotBlank() &&
@@ -78,7 +85,7 @@ fun RegistroClienteScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ServifyBackground)
+            .background(fondoPantalla)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -92,29 +99,26 @@ fun RegistroClienteScreen(
             horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.Top
         ) {
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Botón de Retroceder a la izquierda
                 IconButton(
                     onClick = { onVolver() },
                     modifier = Modifier
                         .size(46.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(ServifySurface)
+                        .background(fondoBotonAtras)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                         contentDescription = "Regresar",
-                        tint = ServifyBluePrimary,
+                        tint = acentoColor,
                         modifier = Modifier.size(22.dp)
                     )
                 }
 
-                // Icono a la derecha
                 Box(
                     modifier = Modifier
                         .size(52.dp)
@@ -137,13 +141,13 @@ fun RegistroClienteScreen(
                 text = "Cuenta de Cliente",
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = ServifyTextTitle
+                color = textoTitulo
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Crea tu cuenta para solicitar servicios cerca de ti.",
                 fontSize = 13.sp,
-                color = ServifyTextMuted
+                color = textoSecundario
             )
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -204,7 +208,6 @@ fun RegistroClienteScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-
             @OptIn(ExperimentalLayoutApi::class)
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -212,28 +215,32 @@ fun RegistroClienteScreen(
             ) {
                 Checkbox(
                     checked = aceptoTerminos,
-                    onCheckedChange = { aceptoTerminos = it }
+                    onCheckedChange = { aceptoTerminos = it },
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = acentoColor,
+                        uncheckedColor = textoSecundario,
+                        checkmarkColor = Color.White
+                    )
                 )
 
-                // Contenedor para los textos de los enlaces
                 Row(
                     modifier = Modifier.align(Alignment.CenterVertically),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(text = "Acepto los ", fontSize = 12.sp, color = ServifyTextBody)
+                    Text(text = "Acepto los ", fontSize = 12.sp, color = textoCuerpo)
                     Text(
                         text = "Términos",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = acentoColor,
                         modifier = Modifier.clickable { mostrarModalTerminos = true }
                     )
-                    Text(text = " y las ", fontSize = 12.sp, color = ServifyTextBody)
+                    Text(text = " y las ", fontSize = 12.sp, color = textoCuerpo)
                     Text(
                         text = "Políticas",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = acentoColor,
                         modifier = Modifier.clickable { mostrarModalPoliticas = true }
                     )
                 }
@@ -246,7 +253,7 @@ fun RegistroClienteScreen(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(color = ServifyBluePrimary)
+                    CircularProgressIndicator(color = acentoColor)
                 }
             } else {
                 BotonPrincipal(
@@ -272,12 +279,12 @@ fun RegistroClienteScreen(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = "¿Ya tienes cuenta? ", fontSize = 13.sp, color = ServifyTextMuted)
+                Text(text = "¿Ya tienes cuenta? ", fontSize = 13.sp, color = textoSecundario)
                 Text(
                     text = "Inicia Sesión",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = ServifyBluePrimary,
+                    color = acentoColor,
                     modifier = Modifier.clickable { onIrALogin() }
                 )
             }
@@ -293,12 +300,13 @@ fun RegistroClienteScreen(
                 }
             )
         }
-        if (mostrarModalPoliticas){
+
+        if (mostrarModalPoliticas) {
             DialogoPoliticaPrivacidad(
-                onDismiss = {mostrarModalPoliticas=false},
+                onDismiss = { mostrarModalPoliticas = false },
                 onAceptar = {
                     aceptoTerminos = true
-                    mostrarModalPoliticas=false
+                    mostrarModalPoliticas = false
                 }
             )
         }

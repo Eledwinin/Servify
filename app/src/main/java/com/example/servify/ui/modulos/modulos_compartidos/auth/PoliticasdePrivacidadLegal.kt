@@ -2,19 +2,21 @@ package com.example.servify.ui.modulos.modulos_compartidos.auth
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -27,11 +29,19 @@ fun PoliticasdePrivacidadLegalScreen(
     onBackClick: () -> Unit
 ) {
     val scrollState = rememberScrollState()
+    val isDark = isSystemInDarkTheme()
+
+    val acentoColor = if (isDark) Color(0xFF60A5FA) else ServifyBluePrimary
+    val fondoPantalla = if (isDark) Color(0xFF06152B) else ServifyBackground
+    val fondoTarjeta = if (isDark) Color(0xFF0F2342) else ServifySurface
+    val bordeTarjeta = if (isDark) Color(0xFF254370) else ServifyBorder.copy(alpha = 0.5f)
+    val textoTitulo = if (isDark) Color.White else ServifyTextTitle
+    val textoCuerpo = if (isDark) Color(0xFFE2E8F0) else ServifyTextBody
+    val textoSecundario = if (isDark) Color(0xFF94A3B8) else ServifyTextMuted
 
     val tituloPrincipal = "Política de Privacidad y Marco Legal"
     val subtitulo = "Protección de Datos y Normativa - Servify"
 
-    // Lista estructurada de bloques para dar formato y jerarquía visual profesional
     val seccionesPoliticas = listOf(
         "POLITICAS DE PRIVACIDAD Y MARCO LEGAL - SERVIFY",
 
@@ -85,37 +95,52 @@ fun PoliticasdePrivacidadLegalScreen(
     )
 
     Scaffold(
+        containerColor = fondoPantalla,
         topBar = {
             TopAppBar(
-                title = { Text(text = "Política de Privacidad", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        text = "Política de Privacidad",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textoTitulo
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Regresar")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Regresar",
+                            tint = textoTitulo
+                        )
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = fondoPantalla
+                )
             )
         }
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(fondoPantalla)
                 .padding(paddingValues)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .verticalScroll(scrollState),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Encabezado con Icono Representativo
             Box(
                 modifier = Modifier
                     .size(56.dp)
                     .clip(CircleShape)
-                    .background(ServifyBluePrimary.copy(alpha = 0.12f)),
+                    .background(acentoColor.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Security,
                     contentDescription = null,
-                    tint = ServifyBluePrimary,
+                    tint = acentoColor,
                     modifier = Modifier.size(28.dp)
                 )
             }
@@ -126,7 +151,7 @@ fun PoliticasdePrivacidadLegalScreen(
                 text = tituloPrincipal,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = ServifyTextTitle,
+                color = textoTitulo,
                 textAlign = TextAlign.Center
             )
 
@@ -135,19 +160,18 @@ fun PoliticasdePrivacidadLegalScreen(
             Text(
                 text = subtitulo,
                 fontSize = 13.sp,
-                color = ServifyTextMuted,
+                color = textoSecundario,
                 textAlign = TextAlign.Center
             )
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Tarjeta Contenedor con Estilo Limpio (Surface)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
-                color = ServifySurface,
-                border = BorderStroke(1.dp, ServifyBorder.copy(alpha = 0.5f)),
-                tonalElevation = 2.dp
+                color = fondoTarjeta,
+                border = BorderStroke(1.dp, bordeTarjeta),
+                tonalElevation = if (isDark) 0.dp else 2.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -163,8 +187,8 @@ fun PoliticasdePrivacidadLegalScreen(
                             text = bloque,
                             fontSize = 13.5.sp,
                             lineHeight = 21.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = if (esTituloSeccion) ServifyBluePrimary else ServifyTextBody,
+                            fontWeight = if (esTituloSeccion) FontWeight.Bold else FontWeight.Normal,
+                            color = if (esTituloSeccion) acentoColor else textoCuerpo,
                             textAlign = if (esViñeta) TextAlign.Start else TextAlign.Justify,
                             modifier = Modifier
                                 .fillMaxWidth()

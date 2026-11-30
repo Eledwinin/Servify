@@ -45,6 +45,7 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -310,20 +311,31 @@ fun MapaSolicitudesScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            solicitudAMostrar.distanciaKm?.let { dist ->
-                                Text(
-                                    text = "A %.1f km de ti".format(dist),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ServifyBluePrimary
-                                )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                solicitudAMostrar.presupuestoEstimado?.takeIf { it > 0.0 }?.let { monto ->
+                                    Text(
+                                        text = "Ofrece: $%.2f".format(Locale.US, monto),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ServifyTextTitle
+                                    )
+                                }
+                                solicitudAMostrar.distanciaKm?.let { dist ->
+                                    Text(
+                                        text = "A %.1f km de ti".format(dist),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ServifyBluePrimary
+                                    )
+                                }
                             }
 
-                            // Navegación directa a la pantalla completa de propuesta
+                            // Navegación a la pantalla de propuesta pasando el presupuesto del cliente
                             Button(
                                 onClick = {
                                     val tituloCodificado = java.net.URLEncoder.encode(solicitudAMostrar.titulo, "UTF-8")
-                                    navController.navigate("enviar_propuesta/${solicitudAMostrar.id}/$tituloCodificado")
+                                    val montoQuery = solicitudAMostrar.presupuestoEstimado ?: 0.0
+                                    navController.navigate("enviar_propuesta/${solicitudAMostrar.id}/$tituloCodificado?presupuesto=$montoQuery")
                                     solicitudSeleccionada = null
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = ServifyBluePrimary),

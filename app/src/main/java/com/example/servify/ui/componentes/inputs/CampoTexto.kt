@@ -1,5 +1,6 @@
 package com.example.servify.ui.componentes.inputs
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,23 +50,32 @@ fun CampoTexto(
     modifier: Modifier = Modifier
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
+    val isDark = isSystemInDarkTheme()
+
+    val colorEtiqueta = if (isDark) Color(0xFFE2E8F0) else ServifyTextTitle
+    val colorTexto = if (isDark) Color.White else ServifyTextTitle
+    val colorPlaceholder = if (isDark) Color(0xFF94A3B8) else ServifyTextPlaceholder
+    val colorIcono = if (isDark) Color(0xFF94A3B8) else ServifyTextMuted
+    val fondoCampo = if (isDark) Color(0xFF13294B) else Color.White
+    val bordeCampo = if (isDark) Color(0xFF2B4C7E) else ServifyBorder
+    val bordeActivo = if (isDark) Color(0xFF60A5FA) else ServifyGreenPrimary
 
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = etiqueta,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            color = ServifyTextTitle
+            color = colorEtiqueta
         )
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedTextField(
             value = valor,
             onValueChange = onValorCambiado,
-            textStyle = TextStyle(color = ServifyTextTitle, fontSize = 14.sp),
+            textStyle = TextStyle(color = colorTexto, fontSize = 14.sp),
             placeholder = {
                 Text(
                     text = placeholder,
-                    color = ServifyTextPlaceholder,
+                    color = colorPlaceholder,
                     fontSize = 14.sp
                 )
             },
@@ -74,7 +84,7 @@ fun CampoTexto(
                     Icon(
                         imageVector = it,
                         contentDescription = etiqueta,
-                        tint = ServifyTextMuted,
+                        tint = colorIcono,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -86,7 +96,7 @@ fun CampoTexto(
                         Icon(
                             imageVector = icono,
                             contentDescription = if (passwordVisible) "Ocultar" else "Mostrar",
-                            tint = ServifyTextMuted,
+                            tint = colorIcono,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -97,13 +107,13 @@ fun CampoTexto(
             keyboardOptions = KeyboardOptions(keyboardType = tipoTeclado),
             shape = RoundedCornerShape(12.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = ServifyTextTitle,
-                unfocusedTextColor = ServifyTextTitle,
-                focusedBorderColor = ServifyGreenPrimary,
-                unfocusedBorderColor = ServifyBorder,
-                cursorColor = ServifyGreenPrimary,
-                focusedContainerColor = Color.White,
-                unfocusedContainerColor = Color.White
+                focusedTextColor = colorTexto,
+                unfocusedTextColor = colorTexto,
+                focusedBorderColor = bordeActivo,
+                unfocusedBorderColor = bordeCampo,
+                cursorColor = bordeActivo,
+                focusedContainerColor = fondoCampo,
+                unfocusedContainerColor = fondoCampo
             ),
             modifier = Modifier
                 .fillMaxWidth()
