@@ -46,8 +46,8 @@ class PagosViewModel(
     val uiState: StateFlow<PagoUiState> = _uiState.asStateFlow()
 
     /**
-     * Paso 1 (Stripe): Solicita los parámetros de PaymentSheet para suscribirse a un plan VIP / PRO.
-     * Endpoint: POST /api/pagos/crear-payment-sheet con body { "tipo": "vip", "monto": <monto> }
+     * Paso 1 (Stripe): Solicita los parámetros de PaymentSheet para suscribirse a un plan VIP / PRO / Semanal.
+     * Endpoint: POST /api/pagos/crear-payment-sheet con body { "tipo": "vip", "monto": <monto>, "tipo_plan": <tipoPlan> }
      */
     fun iniciarPagoSuscripcionStripe(monto: Double, tipoPlan: String) {
         val token = SessionManager.token
@@ -71,7 +71,8 @@ class PagosViewModel(
                 val resultado = pagosRepository.crearPaymentSheetSuscripcion(
                     token = token,
                     monto = monto,
-                    tipo = "vip"
+                    tipo = "vip",
+                    tipoPlan = tipoPlan
                 )
 
                 resultado.onSuccess { response ->
@@ -101,7 +102,7 @@ class PagosViewModel(
             is PaymentSheetResult.Completed -> {
                 Log.d("PAGOS_VM", "¡Pago de Stripe para $tipoPlan COMPLETADO exitosamente!")
 
-                // 🌟 Activa inmediatamente el estado VIP reactivo en SessionManager
+                // Activa inmediatamente el estado VIP reactivo en SessionManager
                 SessionManager.activarSuscripcionVip(tipoPlan)
 
                 estadoPago = EstadoPago.Exitoso("¡Suscripción a $tipoPlan activada con éxito!", tipoPlan)

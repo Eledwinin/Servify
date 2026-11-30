@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.servify.data.SessionManager
 import com.example.servify.data.api.RetrofitClient
+import com.example.servify.data.model.Categoria
 import com.example.servify.data.model.ContratacionDirectaResponse
 import com.example.servify.data.model.CrearPostulacionRequest
 import com.example.servify.data.model.GananciasResumen
@@ -18,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 class MuroSolicitudesViewModel(
     private val solicitudesRepository: SolicitudesRepository = SolicitudesRepository(),
@@ -26,6 +28,8 @@ class MuroSolicitudesViewModel(
 
     var solicitudes by mutableStateOf<List<SolicitudItemTecnico>>(emptyList())
     var contratacionesDirectas by mutableStateOf<List<ContratacionDirectaResponse>>(emptyList())
+    var categorias by mutableStateOf<List<Categoria>>(emptyList())
+        private set
     var isLoading by mutableStateOf(false)
     var isRefreshing by mutableStateOf(false)
         private set
@@ -46,6 +50,29 @@ class MuroSolicitudesViewModel(
 
     var totalResenasTecnico by mutableStateOf(0)
 
+    fun cargarCategorias() {
+        viewModelScope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    RetrofitClient.instance.getCategories()
+                }
+                if (res.isSuccessful) {
+                    categorias = res.body()
+                        ?.mapNotNull { cat ->
+                            val nombreLimpio = cat.nombre.trim()
+                            if (nombreLimpio.isNotEmpty()) cat.copy(nombre = nombreLimpio) else null
+                        }
+                        ?.distinctBy { it.nombre.lowercase(Locale.getDefault()) }
+                        .orEmpty()
+                } else {
+                    Log.e("CATEGORIAS", "Código ${res.code()}:${res.errorBody()?.string()}")
+                }
+            } catch (e: Exception) {
+                Log.e("CATEGORIAS", "Error cargando categorías: ${e.message}")
+            }
+        }
+    }
+
     fun cargarSolicitudes() {
         val token = SessionManager.token ?: return
         viewModelScope.launch {
@@ -64,12 +91,13 @@ class MuroSolicitudesViewModel(
                     }
                 }
                 if (err != null) {
-                    Log.e("MURO", "Código $code: $err")
+                    Log.e("MURO", "Código $code:$err")
                     mensajeError = "Error $code al cargar solicitudes"
                 } else {
                     solicitudes = listaPub
                 }
 
+                cargarCategorias()
                 refrescarDirectas(token)
                 cargarCantidadResenas()
             } catch (e: Exception) {
@@ -122,6 +150,7 @@ class MuroSolicitudesViewModel(
                     solicitudes = listaPub
                 }
 
+                cargarCategorias()
                 refrescarDirectas(token)
                 cargarCantidadResenas()
                 cargarGanancias()
@@ -153,7 +182,7 @@ class MuroSolicitudesViewModel(
                 if (r.isSuccessful) {
                     ganancias = r.body() ?: GananciasResumen()
                 } else {
-                    Log.e("GANANCIAS", "Código ${r.code()} - ${r.errorBody()?.string()}")
+                    Log.e("GANANCIAS", "Código ${r.code()} -${r.errorBody()?.string()}")
                 }
             } catch (e: Exception) {
                 Log.e("GANANCIAS", "Error: ${e.message}")
@@ -265,7 +294,7 @@ class MuroSolicitudesViewModel(
                     mensajeExito = "Postulación enviada"
                     ignorar(solicitudId)
                 } else {
-                    Log.e("POSTULACION", "Código $code: $err")
+                    Log.e("POSTULACION", "Código $code:$err")
                     mensajeError = if (code == 409) "Ya te postulaste a esta solicitud"
                     else "Error $code al postularte"
                 }

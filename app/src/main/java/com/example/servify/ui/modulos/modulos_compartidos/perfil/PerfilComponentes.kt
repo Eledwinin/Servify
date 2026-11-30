@@ -95,10 +95,25 @@ fun CabeceraPerfil(user: UsuarioModel?, esTecnico: Boolean, esVip: Boolean, onCa
     val tipoPlanActual = user?.tipoPlan ?: SessionManager.tipoPlanActivo ?: ""
     val esSemanal = tipoPlanActual.contains("Semanal", ignoreCase = true)
 
+    val celesteAcento = Color(0xFF0284C7)
+    val celesteSuave = Color(0xFFE0F2FE)
+
     val colorAcento = when {
-        esSemanal -> Color(0xFF38BDF8)
+        esSemanal -> celesteAcento
         esVip -> c.dorado
         else -> c.texto
+    }
+
+    val fondoAvatar = when {
+        esSemanal -> celesteSuave
+        esVip -> c.doradoClaro
+        else -> c.verdeClaro
+    }
+
+    val colorTextoAvatar = when {
+        esSemanal -> celesteAcento
+        esVip -> c.dorado
+        else -> c.verde
     }
 
     val textoSubtitulo = when {
@@ -125,8 +140,8 @@ fun CabeceraPerfil(user: UsuarioModel?, esTecnico: Boolean, esVip: Boolean, onCa
                 nombre = user?.nombre,
                 fotoUrl = user?.fotoUrl,
                 tamano = 72.dp,
-                fondo = if (esVip) c.doradoClaro else c.verdeClaro,
-                colorTexto = if (esVip) c.dorado else c.verde
+                fondo = fondoAvatar,
+                colorTexto = colorTextoAvatar
             )
             Box(
                 Modifier
@@ -150,11 +165,11 @@ fun CabeceraPerfil(user: UsuarioModel?, esTecnico: Boolean, esVip: Boolean, onCa
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
-                if (esVip) {
+                if (esVip || esSemanal) {
                     Spacer(Modifier.width(6.dp))
                     Icon(
                         Icons.Default.WorkspacePremium,
-                        contentDescription = "VIP",
+                        contentDescription = if (esSemanal) "Plan Semanal" else "VIP",
                         tint = colorAcento,
                         modifier = Modifier.size(18.dp)
                     )
@@ -214,9 +229,10 @@ fun TarjetaVip(tipoPlan: String?, onCancelar: () -> Unit) {
     val c = rememberPerfilColores()
 
     val esSemanal = tipoPlan?.contains("Semanal", ignoreCase = true) == true
+    val colorPlan = if (esSemanal) Color(0xFF38BDF8) else c.dorado
 
     val tituloPlan = if (esSemanal) "Plan Semanal Activo" else "Plan Servify PRO"
-    val subtituloPlan = if (esSemanal) "$3.99 / semana •" else "Suscripción Mensual Exclusiva"
+    val subtituloPlan = if (esSemanal) "$3.99 / semana • Suscripción Semanal" else "Suscripción Mensual Exclusiva"
     val descripcionPlan = if (esSemanal)
         "Disfrutas de postulación prioritaria a solicitudes e insignia de técnico verificado por 7 días."
     else
@@ -246,14 +262,14 @@ fun TarjetaVip(tipoPlan: String?, onCancelar: () -> Unit) {
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = c.dorado.copy(alpha = 0.15f),
+                        color = colorPlan.copy(alpha = 0.15f),
                         modifier = Modifier.size(36.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 Icons.Default.WorkspacePremium,
                                 contentDescription = null,
-                                tint = c.dorado,
+                                tint = colorPlan,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -268,7 +284,7 @@ fun TarjetaVip(tipoPlan: String?, onCancelar: () -> Unit) {
                         Text(
                             text = subtituloPlan,
                             fontSize = 11.sp,
-                            color = c.dorado,
+                            color = colorPlan,
                             fontWeight = FontWeight.SemiBold
                         )
                     }

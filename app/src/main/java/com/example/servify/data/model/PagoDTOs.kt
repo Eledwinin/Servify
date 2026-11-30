@@ -5,7 +5,7 @@ import com.google.gson.annotations.SerializedName
 /**
  * Petición enviada al Backend para crear el PaymentSheet de Stripe.
  * Endpoint: POST /api/pagos/crear-payment-sheet
- * Soporta solicitudes de servicio ordinarias (solicitudId) y suscripciones VIP de técnicos (tipo = "vip").
+ * Soporta solicitudes de servicio ordinarias (solicitudId) y suscripciones VIP/PRO/Semanal de técnicos (tipo = "vip").
  */
 data class CrearPaymentSheetRequest(
     @SerializedName("solicitud_id", alternate = ["solicitudId"])
@@ -15,7 +15,10 @@ data class CrearPaymentSheetRequest(
     val monto: Double,
 
     @SerializedName("tipo")
-    val tipo: String? = null
+    val tipo: String? = null,
+
+    @SerializedName("tipo_plan", alternate = ["tipoPlan"])
+    val tipoPlan: String? = null
 )
 
 /**

@@ -17,25 +17,28 @@ class PagosRepository(
 ) {
     /**
      * Solicita al backend de Servify los parámetros para inicializar el PaymentSheet de Stripe
-     * para una suscripción VIP / PRO de técnico.
+     * para una suscripción VIP / PRO / Semanal de técnico.
      * Endpoint: POST /api/pagos/crear-payment-sheet
      *
      * @param token JWT del usuario autenticado en SessionManager.
-     * @param monto Precio numérico del plan (ej. 3.99, 6.99, 9.99 o 19.99).
+     * @param monto Precio numérico del plan (ej. 3.99 o 6.99).
      * @param tipo Tipo de pago; para suscripciones se envía "vip".
+     * @param tipoPlan Nombre exacto del plan ("Plan Semanal" o "Plan Servify PRO").
      */
     suspend fun crearPaymentSheetSuscripcion(
         token: String,
         monto: Double,
-        tipo: String = "vip"
+        tipo: String = "vip",
+        tipoPlan: String? = null
     ): Result<PaymentSheetResponse> {
         return withContext(Dispatchers.IO) {
             try {
-                Log.d("PAGOS_REPO", "Iniciando creación de PaymentSheet para suscripción tipo=$tipo, monto=$$monto")
+                Log.d("PAGOS_REPO", "Iniciando creación de PaymentSheet para suscripción tipo=$tipo, tipoPlan=$tipoPlan, monto=$$monto")
                 val request = CrearPaymentSheetRequest(
                     solicitudId = null,
                     monto = monto,
-                    tipo = tipo
+                    tipo = tipo,
+                    tipoPlan = tipoPlan
                 )
 
                 val respuesta = apiService.crearPaymentSheet("Bearer $token", request)

@@ -172,9 +172,14 @@ fun MuroSolicitudesScreen(
         }
     }
 
-    val tipoPlanActual = SessionManager.usuarioActual?.tipoPlan ?: ""
+    val tipoPlanActual = SessionManager.tipoPlanActivo
+        ?.takeIf { it.isNotBlank() }
+        ?: SessionManager.usuarioActual?.tipoPlan.orEmpty()
+
     val esSemanal = tipoPlanActual.contains("Semanal", ignoreCase = true)
-    val esPro = tipoPlanActual.contains("PRO", ignoreCase = true) || (esVip && !esSemanal)
+    val esPro = tipoPlanActual.contains("PRO", ignoreCase = true) ||
+            tipoPlanActual.contains("VIP", ignoreCase = true) ||
+            (esVip && !esSemanal)
 
     val textoBoton = when {
         esSemanal -> "Plan Semanal"
@@ -182,9 +187,22 @@ fun MuroSolicitudesScreen(
         else -> "VER PLANES"
     }
 
+    val colorFondoBoton = when {
+        esSemanal -> Color(0xFFE0F2FE)
+        esPro -> ServifyPendingBg
+        else -> Color(0xFFE0E7FF)
+    }
+
+    val colorTextoBoton = when {
+        esSemanal -> Color(0xFF0284C7)
+        esPro -> ServifyPendingText
+        else -> Color(0xFF4338CA)
+    }
+
     var periodo by remember { mutableStateOf("mes") }
 
     LaunchedEffect(Unit) {
+        viewModel.cargarCategorias()
         viewModel.cargarGanancias()
         viewModel.cargarSolicitudes()
     }
@@ -249,7 +267,7 @@ fun MuroSolicitudesScreen(
                             if (!esVip) navController.navigate(Rutas.PlanesMembresia.ruta)
                             else navController.navigate(Rutas.Perfil.ruta)
                         },
-                        color = if (esVip) ServifyPendingBg else Color(0xFFE0E7FF),
+                        color = colorFondoBoton,
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(
@@ -257,11 +275,7 @@ fun MuroSolicitudesScreen(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = when {
-                                esSemanal -> Color(0xFF0284C7)
-                                esPro -> ServifyPendingText
-                                else -> Color(0xFF4338CA)
-                            }
+                            color = colorTextoBoton
                         )
                     }
                 }
@@ -382,29 +396,50 @@ fun MuroSolicitudesScreen(
                 }
 
                 item {
+                    val categoriasDinamicas = remember(viewModel.categorias, listaSolicitudes) {
+                        val desdeApi = viewModel.categorias.map { it.nombre }
+                        val desdeSolicitudes = listaSolicitudes
+                            .mapNotNull { it.categoriaNombre.trim().takeIf { nom -> nom.isNotEmpty() } }
+
+                        val combinadas = (desdeApi + desdeSolicitudes)
+                            .distinctBy { it.lowercase(Locale.getDefault()) }
+
+                        listOf("Todas") + combinadas
+                    }
+
                     Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val categorias = listOf("Todas", "PC/Tech", "Electricidad", "Plomería", "Aire Acondicionado")
-                        categorias.forEach { cat ->
+                        categoriasDinamicas.forEach { cat ->
+                            val seleccionada = categoriaSeleccionada.equals(cat, ignoreCase = true)
                             FilterChip(
-                                selected = categoriaSeleccionada == cat,
+                                selected = seleccionada,
                                 onClick = { categoriaSeleccionada = cat },
-                                label = { Text(cat, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                                label = {
+                                    Text(
+                                        text = cat,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (seleccionada) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                },
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = ServifySurface,
                                     selectedContainerColor = ServifyBluePrimary,
-                                    labelColor = ServifyTextMuted,
+                                    labelColor = ServifyTextTitle,
                                     selectedLabelColor = Color.White
                                 ),
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
-                                    selected = categoriaSeleccionada == cat,
-                                    borderColor = ServifyBorder,
+                                    selected = seleccionada,
+                                    borderColor = ServifyBorder.copy(alpha = 0.7f),
                                     selectedBorderColor = ServifyBluePrimary
                                 ),
-                                shape = RoundedCornerShape(16.dp)
+                                shape = RoundedCornerShape(20.dp)
                             )
                         }
                     }

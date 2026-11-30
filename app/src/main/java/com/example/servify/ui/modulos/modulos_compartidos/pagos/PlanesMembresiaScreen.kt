@@ -40,7 +40,6 @@ fun PlanesMembresiaScreen(
     var mostrarDialogoExito by remember { mutableStateOf(false) }
     var planCompradoNombre by remember { mutableStateOf("") }
 
-    // 1. Integración de Stripe PaymentSheet en Compose
     val paymentSheet = rememberPaymentSheet { result ->
         val plan = viewModel.planEnProceso ?: "Plan PRO"
         viewModel.procesarResultadoStripe(
@@ -53,7 +52,6 @@ fun PlanesMembresiaScreen(
         )
     }
 
-    // 2. Presentación del PaymentSheet nativo al recibir respuesta del backend
     LaunchedEffect(viewModel.estadoPago) {
         val estado = viewModel.estadoPago
         if (estado is EstadoPago.ListoParaPresentar) {
@@ -95,11 +93,18 @@ fun PlanesMembresiaScreen(
         }
     }
 
-    // Detección reactiva de membresía activa en SessionManager
     val esVipActivo = SessionManager.esVip
     val planActivoActual = SessionManager.tipoPlanActivo ?: SessionManager.usuarioActual?.tipoPlan ?: ""
     val esSemanalActivo = esVipActivo && planActivoActual.contains("Semanal", ignoreCase = true)
-    val esProActivo = esVipActivo && (planActivoActual.contains("PRO", ignoreCase = true) || !esSemanalActivo)
+    val esProActivo = esVipActivo && !esSemanalActivo
+
+    val celesteFuerte = Color(0xFF0284C7)
+    val celesteSuave = Color(0xFFE0F2FE)
+    val celesteTextoOscuro = Color(0xFF0369A1)
+
+    val doradoFuerte = Color(0xFFF59E0B)
+    val doradoSuave = Color(0xFFFEF3C7)
+    val doradoTextoOscuro = Color(0xFF92400E)
 
     Scaffold(
         topBar = {
@@ -134,15 +139,23 @@ fun PlanesMembresiaScreen(
                 modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
             )
 
-            // 🌟 Banner reactivo de Plan Activo si el técnico ya es VIP
             if (esVipActivo) {
+                val fondoBanner = if (esSemanalActivo) celesteSuave else doradoSuave
+                val bordeBanner = if (esSemanalActivo) celesteFuerte else doradoFuerte
+                val colorTextoBanner = if (esSemanalActivo) celesteTextoOscuro else doradoTextoOscuro
+                val descripcionBanner = if (esSemanalActivo) {
+                    "Tienes el Plan Semanal activo. Tu perfil destaca con insignia celeste durante toda la semana."
+                } else {
+                    "Tienes el ${planActivoActual.ifBlank { "Plan Servify PRO" }} activo. Tu perfil goza de máxima visibilidad e insignia dorada."
+                }
+
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 16.dp),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF3C7)),
-                    border = BorderStroke(1.5.dp, Color(0xFFF59E0B))
+                    colors = CardDefaults.cardColors(containerColor = fondoBanner),
+                    border = BorderStroke(1.5.dp, bordeBanner)
                 ) {
                     Row(
                         modifier = Modifier.padding(16.dp),
@@ -151,35 +164,35 @@ fun PlanesMembresiaScreen(
                         Icon(
                             imageVector = Icons.Default.Star,
                             contentDescription = null,
-                            tint = Color(0xFFD97706),
+                            tint = bordeBanner,
                             modifier = Modifier.size(32.dp)
                         )
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "¡Membresía Activa!",
+                                text = if (esSemanalActivo) "Tienes el Plan Semanal" else "¡Membresía PRO Activa!",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
-                                color = Color(0xFF92400E)
+                                color = colorTextoBanner
                             )
                             Text(
-                                text = "Actualmente cuentas con ${if (planActivoActual.isNotBlank()) planActivoActual else "Plan VIP PRO"}. Tu perfil goza de máxima visibilidad e insignia dorada.",
+                                text = descripcionBanner,
                                 fontSize = 13.sp,
-                                color = Color(0xFFB45309)
+                                color = colorTextoBanner
                             )
                         }
                     }
                 }
             }
 
-            // --- PLAN BÁSICO / SEMANAL ($3.99) ---
+            // --- PLAN SEMANAL ($3.99) ---
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 16.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                border = if (esSemanalActivo) BorderStroke(2.dp, Color(0xFF0284C7)) else null
+                border = if (esSemanalActivo) BorderStroke(2.dp, celesteFuerte) else null
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Row(
@@ -195,12 +208,12 @@ fun PlanesMembresiaScreen(
                         )
                         if (esSemanalActivo) {
                             Surface(
-                                color = Color(0xFFE0F2FE),
+                                color = celesteSuave,
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text(
                                     text = "ACTIVO",
-                                    color = Color(0xFF0284C7),
+                                    color = celesteFuerte,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -214,12 +227,12 @@ fun PlanesMembresiaScreen(
                         text = "$3.99 / semana",
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = celesteFuerte
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
+                    BeneficioFila("Insignia celeste en tu perfil")
                     BeneficioFila("Postulación prioritaria a solicitudes")
-                    BeneficioFila("Insignia de técnico verificado")
                     BeneficioFila("Soporte estándar")
 
                     Spacer(modifier = Modifier.height(16.dp))
@@ -232,11 +245,11 @@ fun PlanesMembresiaScreen(
                                 .fillMaxWidth()
                                 .height(48.dp),
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(disabledContainerColor = Color(0xFFE2E8F0))
+                            colors = ButtonDefaults.buttonColors(disabledContainerColor = celesteSuave)
                         ) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = celesteFuerte, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Plan Actual Activo", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF475569))
+                            Text("Plan Semanal Activo", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = celesteTextoOscuro)
                         }
                     } else {
                         val cargandoSemanal = viewModel.estadoPago is EstadoPago.Cargando && viewModel.planEnProceso == "Plan Semanal"
@@ -271,7 +284,7 @@ fun PlanesMembresiaScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(2.dp, Color(0xFFFFB300), RoundedCornerShape(16.dp)),
+                    .border(2.dp, doradoFuerte, RoundedCornerShape(16.dp)),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
@@ -291,7 +304,7 @@ fun PlanesMembresiaScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (esProActivo) {
                                 Surface(
-                                    color = Color(0xFFFEF3C7),
+                                    color = doradoSuave,
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
                                     Text(
@@ -307,7 +320,7 @@ fun PlanesMembresiaScreen(
                             Icon(
                                 imageVector = Icons.Default.Star,
                                 contentDescription = "VIP",
-                                tint = Color(0xFFFFB300)
+                                tint = doradoFuerte
                             )
                         }
                     }
@@ -336,11 +349,11 @@ fun PlanesMembresiaScreen(
                                 .fillMaxWidth()
                                 .height(50.dp),
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(disabledContainerColor = Color(0xFFFEF3C7))
+                            colors = ButtonDefaults.buttonColors(disabledContainerColor = doradoSuave)
                         ) {
-                            Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(20.dp))
+                            Icon(Icons.Default.Star, contentDescription = null, tint = doradoFuerte, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("¡Tu Plan PRO Activo!", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF92400E))
+                            Text("¡Tu Plan PRO Activo!", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = doradoTextoOscuro)
                         }
                     } else {
                         val cargandoPro = viewModel.estadoPago is EstadoPago.Cargando && viewModel.planEnProceso == "Plan Servify PRO"
@@ -376,15 +389,15 @@ fun PlanesMembresiaScreen(
         }
     }
 
-    // Modal de confirmación tras pago exitoso
     if (mostrarDialogoExito) {
+        val esSemanalComprado = planCompradoNombre.contains("Semanal", ignoreCase = true)
         AlertDialog(
             onDismissRequest = { mostrarDialogoExito = false },
             icon = {
                 Icon(
                     Icons.Default.Star,
                     contentDescription = null,
-                    tint = Color(0xFFFFB300),
+                    tint = if (esSemanalComprado) celesteFuerte else doradoFuerte,
                     modifier = Modifier.size(48.dp)
                 )
             },
@@ -397,7 +410,11 @@ fun PlanesMembresiaScreen(
             },
             text = {
                 Text(
-                    "Tu suscripción a '$planCompradoNombre' se ha completado exitosamente mediante Stripe.\n\nTu perfil ahora cuenta con insignia destacada y máxima visibilidad para nuevos clientes.",
+                    if (esSemanalComprado) {
+                        "Tu suscripción a '$planCompradoNombre' se ha completado exitosamente mediante Stripe.\n\nAhora tienes el Plan Semanal activo con insignia celeste."
+                    } else {
+                        "Tu suscripción a '$planCompradoNombre' se ha completado exitosamente mediante Stripe.\n\nTu perfil ahora cuenta con insignia dorada y máxima visibilidad para nuevos clientes."
+                    },
                     textAlign = TextAlign.Center
                 )
             },

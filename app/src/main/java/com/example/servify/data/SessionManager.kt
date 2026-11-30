@@ -47,15 +47,25 @@ object SessionManager {
             ?: usuarioActual?.categoriaNombre
             ?: categoriaNombre
 
+        // Preserva tipoPlan si el backend no lo envía en el objeto usuario pero ya estaba activo
+        val planFinal = usuario?.tipoPlan?.takeIf { it.isNotBlank() }
+            ?: usuarioActual?.tipoPlan?.takeIf { it.isNotBlank() }
+            ?: tipoPlanActivo
+
+        val vipFinal = usuario?.esVip ?: esVip
+
         val usuarioCombinado = usuario?.copy(
             categoriaId = idFinal,
-            categoriaNombre = nombreFinal
+            categoriaNombre = nombreFinal,
+            esVip = vipFinal,
+            tipoPlan = if (vipFinal) planFinal else null
         )
 
         usuarioActual = usuarioCombinado
         categoriaId = idFinal
         categoriaNombre = nombreFinal
-        esVip = usuarioCombinado?.esVip ?: false
+        esVip = vipFinal
+        tipoPlanActivo = if (vipFinal) planFinal else null
     }
 
     fun guardarCategoriaSeleccionada(id: Int, nombre: String) {
@@ -93,6 +103,7 @@ object SessionManager {
         usuarioActual = null
         categoriaId = null
         categoriaNombre = null
+        tipoPlanActivo = null
         esVip = false
         latitud = null
         longitud = null
