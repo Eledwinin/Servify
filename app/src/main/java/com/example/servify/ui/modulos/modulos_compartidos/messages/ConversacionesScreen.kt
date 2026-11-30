@@ -23,6 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.servify.data.PresenciaManager
@@ -43,14 +46,21 @@ fun ConversacionesScreen(
     llamadasViewModel: LlamadasHistorialViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val estadosPresencia by PresenciaManager.estadosUsuarios.collectAsState()
 
     var pestañaActiva by remember { mutableStateOf(0) }
     var textoBusqueda by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
-        viewModel.cargar()
-        llamadasViewModel.cargar()
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.cargar()
+                llamadasViewModel.cargar()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(viewModel.conversaciones.size) {
@@ -291,10 +301,17 @@ fun ConversacionesScreen(
 
                                             Spacer(modifier = Modifier.height(2.dp))
 
+                                            val subtituloChat = if (c.activa == 0) {
+                                                "Chat deshabilitado"
+                                            } else {
+                                                c.ultimoMensaje ?: "Sin mensajes todavía"
+                                            }
+
                                             Text(
-                                                text = c.ultimoMensaje ?: "Sin mensajes todavía",
+                                                text = subtituloChat,
                                                 fontSize = 13.sp,
-                                                color = ServifyTextMuted,
+                                                fontWeight = if (c.activa == 0) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (c.activa == 0) ServifyStarYellow else ServifyTextMuted,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )

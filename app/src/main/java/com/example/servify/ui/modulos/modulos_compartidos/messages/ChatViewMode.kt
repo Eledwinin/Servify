@@ -29,6 +29,8 @@ class ChatViewModel : ViewModel() {
         private set
     var otroEstaEnLinea by mutableStateOf(false)
         private set
+    var acuerdoCerrado by mutableStateOf(false)
+        private set
     var fotoOtro by mutableStateOf<String?>(null)
     var llamadaEntrante by mutableStateOf<Pair<Int, Boolean>?>(null)
 
@@ -91,6 +93,9 @@ class ChatViewModel : ViewModel() {
         }
         s.onOfertaActualizada = { mensajeId, nuevoEstado ->
             viewModelScope.launch {
+                if (nuevoEstado.equals("aceptada", ignoreCase = true)) {
+                    acuerdoCerrado = true
+                }
                 val index = mensajes.indexOfFirst { it.id == mensajeId }
                 if (index != -1) {
                     val actual = mensajes[index]
@@ -122,9 +127,70 @@ class ChatViewModel : ViewModel() {
                 }
             }
         }
+        s.onConversacionCancelada = {
+            viewModelScope.launch {
+                activa = false
+                acuerdoCerrado = false
+            }
+        }
 
         s.conectar()
         socket = s
+    }
+
+    fun cancelarAcuerdo() {
+        val token = SessionManager.token ?: return
+        viewModelScope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    RetrofitClient.instance.cancelarAcuerdoChat("Bearer $token", conversacionId)
+                }
+                if (res.isSuccessful) {
+                    activa = false
+                    acuerdoCerrado = false
+                } else {
+                    mensajeError = "No se pudo cancelar el acuerdo (${res.code()})"
+                }
+            } catch (_: Exception) {
+                mensajeError = "Error de conexión"
+            }
+        }
+    }
+
+    fun vaciar() {
+        val token = SessionManager.token ?: return
+        viewModelScope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    RetrofitClient.instance.vaciarChat("Bearer $token", conversacionId)
+                }
+                if (res.isSuccessful) {
+                    mensajes.clear()
+                } else {
+                    mensajeError = "No se pudo vaciar el chat (${res.code()})"
+                }
+            } catch (_: Exception) {
+                mensajeError = "Error de conexión"
+            }
+        }
+    }
+
+    fun eliminar(onListo: () -> Unit) {
+        val token = SessionManager.token ?: return
+        viewModelScope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    RetrofitClient.instance.eliminarChat("Bearer $token", conversacionId)
+                }
+                if (res.isSuccessful) {
+                    onListo()
+                } else {
+                    mensajeError = "No se pudo eliminar el chat (${res.code()})"
+                }
+            } catch (_: Exception) {
+                mensajeError = "Error de conexión"
+            }
+        }
     }
 
     private suspend fun sincronizar() {
@@ -141,6 +207,7 @@ class ChatViewModel : ViewModel() {
             }
             if (ok && body != null) {
                 activa = body.activa
+                acuerdoCerrado = if (!body.activa) false else (body.acuerdoCerrado || acuerdoCerrado)
                 body.mensajes.forEach { agregar(it) }
                 val ultimoMensajeOtro = mensajes.lastOrNull { it.emisorId != miId && it.emisorId > 0 }
                 if (ultimoMensajeOtro != null) {

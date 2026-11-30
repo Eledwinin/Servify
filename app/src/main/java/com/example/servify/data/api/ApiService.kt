@@ -397,6 +397,25 @@ interface ApiService {
         @Header("Authorization") token: String,
         @Path("id") id: Int
     ): Response<MiResenaRespuesta>
+
+
+    @PUT("api/chat/conversaciones/{id}/cancelar-acuerdo")
+    suspend fun cancelarAcuerdoChat(
+        @Header("Authorization") token: String,
+        @Path("id") id: Int
+    ): Response<MensajeResponse>
+
+    @PUT("api/chat/conversaciones/{id}/vaciar")
+    suspend fun vaciarChat(
+        @Header("Authorization") token: String,
+        @Path("id") id: Int
+    ): Response<MensajeResponse>
+
+    @DELETE("api/chat/conversaciones/{id}")
+    suspend fun eliminarChat(
+        @Header("Authorization") token: String,
+        @Path("id") id: Int
+    ): Response<MensajeResponse>
 }
 
 // ==========================================

@@ -20,8 +20,9 @@ class ChatSocket(private val token: String) {
     var onConectado: (() -> Unit)? = null
     var onMensaje: ((Mensaje) -> Unit)? = null
     var onOfertaActualizada: ((Int, String) -> Unit)? = null // mensajeId, nuevoEstado
-    var onLlamadaEntrante: ((Int, Boolean) -> Unit)? = null // 🔔 NUEVO: callback para la llamada (convId, esVideo)
-    var onPresenciaCambio: ((Int, Boolean) -> Unit)? = null // 🟢 Callback reactivo de presencia (usuarioId, enLinea)
+    var onLlamadaEntrante: ((Int, Boolean) -> Unit)? = null // callback para la llamada (convId, esVideo)
+    var onPresenciaCambio: ((Int, Boolean) -> Unit)? = null // Callback reactivo de presencia (usuarioId, enLinea)
+    var onConversacionCancelada: (() -> Unit)? = null
 
     fun conectar() {
         val opts = IO.Options().apply {
@@ -55,7 +56,6 @@ class ChatSocket(private val token: String) {
             onOfertaActualizada?.invoke(mensajeId, estado)
         }
 
-        // 🔔 NUEVO: Escuchar el evento de llamada entrante en el socket del chat
         s.on("llamada_entrante") { args ->
             val json = args.firstOrNull() as? JSONObject ?: return@on
             val conversacionId = json.optInt("conversacionId")
@@ -68,7 +68,10 @@ class ChatSocket(private val token: String) {
             onLlamadaEntrante?.invoke(conversacionId, esVideo)
         }
 
-        // 🟢 Receptores de eventos de presencia en tiempo real
+        s.on("conversacion_cancelada") {
+            onConversacionCancelada?.invoke()
+        }
+
         val procesarEventoPresencia = { args: Array<Any>, enLinea: Boolean ->
             val primerArg = args.firstOrNull()
             val id = when (primerArg) {
@@ -139,9 +142,9 @@ class ChatSocket(private val token: String) {
             .put("monto", monto)
 
         if (socket == null) {
-            android.util.Log.e("OFERTA_DEBUG", "¡Error! El socket es NULL al intentar enviar la oferta.")
+            Log.e("OFERTA_DEBUG", "¡Error! El socket es NULL al intentar enviar la oferta.")
         } else {
-            android.util.Log.d("OFERTA_DEBUG", "Socket activo, emitiendo evento enviar_oferta...")
+            Log.d("OFERTA_DEBUG", "Socket activo, emitiendo evento enviar_oferta...")
             socket?.emit("enviar_oferta", datos)
         }
     }

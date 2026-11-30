@@ -17,6 +17,7 @@ data class ConversacionItem(
 
 data class MensajesRespuesta(
     @SerializedName("activa") val activa: Boolean = true,
+    @SerializedName("acuerdoCerrado") val acuerdoCerrado: Boolean = false,
     @SerializedName("mensajes") val mensajes: List<Mensaje> = emptyList()
 )
 

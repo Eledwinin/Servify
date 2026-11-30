@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreVert
@@ -84,8 +85,8 @@ fun ChatScreen(
     var mostrarModalOferta by remember { mutableStateOf(false) }
 
     var menuAbierto by remember { mutableStateOf(false) }
+    var confirmar by remember { mutableStateOf<String?>(null) } // "vaciar", "cancelar" o "eliminar"
     var mostrarDialogoReporte by remember { mutableStateOf(false) }
-    var mostrarDialogoVaciar by remember { mutableStateOf(false) }
     var mostrarPerfilModal by remember { mutableStateOf(false) }
 
     var mostrarDialogoLLamada by remember { mutableStateOf(false) }
@@ -100,7 +101,7 @@ fun ChatScreen(
 
     val hayAcuerdoCerrado by remember {
         derivedStateOf {
-            viewModel.mensajes.any { m ->
+            viewModel.acuerdoCerrado || viewModel.mensajes.any { m ->
                 m.estadoOferta.equals("aceptada", ignoreCase = true) ||
                         (m.tipo == "sistema" && m.contenido.contains("acuerdo cerrado", ignoreCase = true))
             }
@@ -180,18 +181,20 @@ fun ChatScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
-                        LlamadasManager.llamar(conversacionId, false)
-                        navController.navigate(Rutas.Call.crearRuta("chat_${conversacionId}", false))
-                    }) {
-                        Icon(Icons.Default.Call, contentDescription = "Llamar", tint = ServifyTextTitle)
-                    }
+                    if (viewModel.activa) {
+                        IconButton(onClick = {
+                            LlamadasManager.llamar(conversacionId, false)
+                            navController.navigate(Rutas.Call.crearRuta("chat_${conversacionId}", false))
+                        }) {
+                            Icon(Icons.Default.Call, contentDescription = "Llamar", tint = ServifyTextTitle)
+                        }
 
-                    IconButton(onClick = {
-                        LlamadasManager.llamar(conversacionId, true)
-                        navController.navigate(Rutas.Call.crearRuta("chat_${conversacionId}", true))
-                    }) {
-                        Icon(Icons.Default.Videocam, contentDescription = "Videollamada", tint = ServifyTextTitle)
+                        IconButton(onClick = {
+                            LlamadasManager.llamar(conversacionId, true)
+                            navController.navigate(Rutas.Call.crearRuta("chat_${conversacionId}", true))
+                        }) {
+                            Icon(Icons.Default.Videocam, contentDescription = "Videollamada", tint = ServifyTextTitle)
+                        }
                     }
 
                     Box {
@@ -220,10 +223,23 @@ fun ChatScreen(
                                 onClick = { menuAbierto = false; mostrarDialogoReporte = true }
                             )
                             DropdownMenuItem(
-                                text = { Text("Vaciar chat", color = ServifyDanger) },
-                                leadingIcon = { Icon(Icons.Default.DeleteSweep, null, tint = ServifyDanger) },
-                                onClick = { menuAbierto = false; mostrarDialogoVaciar = true }
+                                text = { Text("Vaciar chat", color = ServifyTextTitle) },
+                                leadingIcon = { Icon(Icons.Default.DeleteSweep, null, tint = ServifyTextMuted) },
+                                onClick = { menuAbierto = false; confirmar = "vaciar" }
                             )
+                            if (viewModel.activa) {
+                                DropdownMenuItem(
+                                    text = { Text("Cancelar acuerdo", color = ServifyDanger) },
+                                    leadingIcon = { Icon(Icons.Default.DeleteOutline, null, tint = ServifyDanger) },
+                                    onClick = { menuAbierto = false; confirmar = "cancelar" }
+                                )
+                            } else {
+                                DropdownMenuItem(
+                                    text = { Text("Eliminar chat", color = ServifyDanger) },
+                                    leadingIcon = { Icon(Icons.Default.DeleteOutline, null, tint = ServifyDanger) },
+                                    onClick = { menuAbierto = false; confirmar = "eliminar" }
+                                )
+                            }
                         }
                     }
                 },
@@ -239,7 +255,7 @@ fun ChatScreen(
                 .padding(padding)
                 .imePadding()
         ) {
-            if (hayAcuerdoCerrado) {
+            if (hayAcuerdoCerrado && viewModel.activa) {
                 Surface(color = Color(0xFFCCFBF1), modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -364,14 +380,29 @@ fun ChatScreen(
 
             if (!viewModel.activa) {
                 Surface(color = ServifyPendingBg, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        "Esta conversación está cerrada. No se pueden enviar mensajes.",
-                        modifier = Modifier.padding(14.dp),
-                        fontSize = 13.sp,
-                        color = ServifyStarYellow,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "Chat deshabilitado: el acuerdo fue cancelado.",
+                            fontSize = 13.sp,
+                            color = ServifyStarYellow,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center
+                        )
+                        Button(
+                            onClick = { confirmar = "eliminar" },
+                            colors = ButtonDefaults.buttonColors(containerColor = ServifyDanger),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Eliminar chat", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             } else {
                 Surface(color = ServifySurface, shadowElevation = 8.dp, modifier = Modifier.fillMaxWidth()) {
@@ -422,7 +453,7 @@ fun ChatScreen(
         }
     }
 
-    if (mostrarModalOferta && !hayAcuerdoCerrado) {
+    if (mostrarModalOferta && !hayAcuerdoCerrado && viewModel.activa) {
         ModalProponerPrecio(
             onDismiss = { mostrarModalOferta = false },
             onEnviar = { monto -> viewModel.enviarOferta(monto); mostrarModalOferta = false }
@@ -471,20 +502,47 @@ fun ChatScreen(
         )
     }
 
-    if (mostrarDialogoVaciar) {
+    if (confirmar != null) {
+        val accion = confirmar!!
+        val tituloDialogo = when (accion) {
+            "vaciar" -> "Vaciar chat"
+            "cancelar" -> "Cancelar acuerdo"
+            else -> "Eliminar chat"
+        }
+        val textoDialogo = when (accion) {
+            "vaciar" -> "Se ocultarán los mensajes actuales de este chat en tu cuenta."
+            "cancelar" -> "Se cancelará el acuerdo activo, la solicitud volverá a quedar disponible y el chat quedará deshabilitado."
+            else -> "Se quitará este chat de tu lista. Esta acción no se puede deshacer."
+        }
+        val textoBoton = when (accion) {
+            "vaciar" -> "Vaciar"
+            "cancelar" -> "Cancelar acuerdo"
+            else -> "Eliminar"
+        }
+
         AlertDialog(
-            onDismissRequest = { mostrarDialogoVaciar = false },
-            title = { Text("Vaciar chat", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = ServifyTextTitle) },
-            text = { Text("Se borrarán todos los mensajes de esta conversación. Esta acción no se puede deshacer.", fontSize = 14.sp, color = ServifyTextMuted) },
+            onDismissRequest = { confirmar = null },
+            title = { Text(tituloDialogo, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = ServifyTextTitle) },
+            text = { Text(textoDialogo, fontSize = 14.sp, color = ServifyTextMuted) },
             confirmButton = {
                 Button(
-                    onClick = { mostrarDialogoVaciar = false; onVaciarChat() },
+                    onClick = {
+                        confirmar = null
+                        when (accion) {
+                            "vaciar" -> {
+                                viewModel.vaciar()
+                                onVaciarChat()
+                            }
+                            "cancelar" -> viewModel.cancelarAcuerdo()
+                            "eliminar" -> viewModel.eliminar { onBackClick() }
+                        }
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = ServifyDanger),
                     shape = RoundedCornerShape(10.dp)
-                ) { Text("Vaciar", color = Color.White, fontWeight = FontWeight.Bold) }
+                ) { Text(textoBoton, color = Color.White, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { mostrarDialogoVaciar = false }) { Text("Cancelar", color = ServifyTextMuted, fontWeight = FontWeight.Bold) }
+                TextButton(onClick = { confirmar = null }) { Text("Cancelar", color = ServifyTextMuted, fontWeight = FontWeight.Bold) }
             },
             shape = RoundedCornerShape(20.dp),
             containerColor = ServifySurface
