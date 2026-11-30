@@ -57,6 +57,10 @@ class ChatViewModel : ViewModel() {
     }
 
     fun iniciar(id: Int, idOtroUsuario: Int = 0) {
+        if (id <= 0) {
+            mensajeError = "No se encontró la conversación"
+            return
+        }
         if (idOtroUsuario > 0) {
             otroId = idOtroUsuario
             otroEstaEnLinea = PresenciaManager.estaEnLinea(idOtroUsuario)
@@ -93,9 +97,6 @@ class ChatViewModel : ViewModel() {
         }
         s.onOfertaActualizada = { mensajeId, nuevoEstado ->
             viewModelScope.launch {
-                if (nuevoEstado.equals("aceptada", ignoreCase = true)) {
-                    acuerdoCerrado = true
-                }
                 val index = mensajes.indexOfFirst { it.id == mensajeId }
                 if (index != -1) {
                     val actual = mensajes[index]
@@ -105,6 +106,12 @@ class ChatViewModel : ViewModel() {
                         otroEstaEnLinea = true
                         PresenciaManager.registrarActividad(actual.emisorId)
                     }
+                }
+                acuerdoCerrado = when {
+                    nuevoEstado.equals("aceptada", ignoreCase = true) -> true
+                    nuevoEstado.equals("rechazada", ignoreCase = true) ->
+                        mensajes.any { it.estadoOferta.equals("aceptada", ignoreCase = true) }
+                    else -> acuerdoCerrado
                 }
             }
         }
@@ -207,7 +214,8 @@ class ChatViewModel : ViewModel() {
             }
             if (ok && body != null) {
                 activa = body.activa
-                acuerdoCerrado = if (!body.activa) false else (body.acuerdoCerrado || acuerdoCerrado)
+                val hayAceptadaLocal = mensajes.any { it.estadoOferta.equals("aceptada", ignoreCase = true) }
+                acuerdoCerrado = if (!body.activa) false else (body.acuerdoCerrado || hayAceptadaLocal)
                 body.mensajes.forEach { agregar(it) }
                 val ultimoMensajeOtro = mensajes.lastOrNull { it.emisorId != miId && it.emisorId > 0 }
                 if (ultimoMensajeOtro != null) {

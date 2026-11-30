@@ -460,12 +460,28 @@ fun MuroSolicitudesScreen(
                         items(contratacionesDirectas, key = { it.id }) { item ->
                             ItemContratacionDirecta(
                                 contratacion = item,
-                                onAceptar = { viewModel.responderContratacion(item.id, "aceptado") },
+                                onAceptar = { montoPropuesto ->
+                                    viewModel.responderContratacion(
+                                        idContratacion = item.id,
+                                        estado = "aceptado",
+                                        montoPropuesto = montoPropuesto
+                                    )
+                                },
                                 onRechazar = { motivoRechazoTexto = ""; contratacionARechazar = item },
                                 onEliminar = { motivoRechazoTexto = ""; contratacionARechazar = item },
                                 onIrAlChat = {
-                                    mostrarModalDirectas = false
-                                    navController.navigate("chat/${item.id}")
+                                    val convId = item.conversacion_id ?: 0
+                                    if (convId > 0) {
+                                        mostrarModalDirectas = false
+                                        navController.navigate("chat/$convId")
+                                    } else {
+                                        viewModel.cargarSolicitudes()
+                                        Toast.makeText(
+                                            context,
+                                            "Actualizando chat, intenta de nuevo en un segundo",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
                                 }
                             )
                         }

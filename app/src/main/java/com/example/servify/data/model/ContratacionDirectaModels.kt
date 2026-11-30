@@ -16,6 +16,8 @@ data class ContratacionDirectaResponse(
     @SerializedName("cliente_id") val cliente_id: Int,
     @SerializedName("tecnico_id") val tecnico_id: Int,
     @SerializedName("categoria_id") val categoria_id: Int,
+    @SerializedName("solicitud_id") val solicitud_id: Int? = null,
+    @SerializedName("conversacion_id") val conversacion_id: Int? = null,
     @SerializedName("descripcion") val descripcion: String,
     @SerializedName("monto_acordado") val monto_acordado: Double? = null,
     @SerializedName("estado") val estado: String = "pendiente",
@@ -34,5 +36,6 @@ data class ContratacionDirectaResponse(
 // Objeto para cambiar el estado (Aceptar o Rechazar con motivo)
 data class ResponderContratacionRequest(
     @SerializedName("estado") val estado: String,
-    @SerializedName("motivo") val motivo: String? = null
+    @SerializedName("motivo") val motivo: String? = null,
+    @SerializedName("monto_propuesto") val monto_propuesto: Double? = null
 )

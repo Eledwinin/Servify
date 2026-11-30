@@ -70,18 +70,20 @@ class MuroSolicitudesViewModel(
                     solicitudes = listaPub
                 }
 
-                val resDirectas = solicitudesRepository.obtenerContratacionesTecnico(token)
-                resDirectas.onSuccess { lista ->
-                    contratacionesDirectas = lista
-                }
-
+                refrescarDirectas(token)
                 cargarCantidadResenas()
-
             } catch (e: Exception) {
                 mensajeError = "Error de conexión: ${e.message}"
             } finally {
                 isLoading = false
             }
+        }
+    }
+
+    private suspend fun refrescarDirectas(token: String) {
+        val resDirectas = solicitudesRepository.obtenerContratacionesTecnico(token)
+        resDirectas.onSuccess { lista ->
+            contratacionesDirectas = lista
         }
     }
 
@@ -120,11 +122,7 @@ class MuroSolicitudesViewModel(
                     solicitudes = listaPub
                 }
 
-                val resDirectas = solicitudesRepository.obtenerContratacionesTecnico(token)
-                resDirectas.onSuccess { lista ->
-                    contratacionesDirectas = lista
-                }
-
+                refrescarDirectas(token)
                 cargarCantidadResenas()
                 cargarGanancias()
             } catch (e: Exception) {
@@ -191,7 +189,6 @@ class MuroSolicitudesViewModel(
                 solicitudIdParaCalificar = solId
                 clienteIdParaCalificar = cliId
                 irACalificar = true
-
             }.onFailure { error ->
                 Log.e("VALIDAR_QR", "Error al validar QR: ${error.message}", error)
                 mensajeError = error.message ?: "Código QR inválido o expirado"
@@ -205,21 +202,29 @@ class MuroSolicitudesViewModel(
         clienteIdParaCalificar = null
     }
 
-    fun responderContratacion(idContratacion: Int, estado: String, motivo: String? = null) {
+    fun responderContratacion(
+        idContratacion: Int,
+        estado: String,
+        motivo: String? = null,
+        montoPropuesto: Double? = null
+    ) {
         val token = SessionManager.token ?: return
         viewModelScope.launch {
             val resultado = solicitudesRepository.responderContratacionDirecta(
                 token = token,
                 idContratacion = idContratacion,
                 estado = estado,
-                motivo = motivo
+                motivo = motivo,
+                montoPropuesto = montoPropuesto
             )
             resultado.onSuccess {
                 if (estado == "aceptado") {
-                    mensajeExito = "¡Solicitud aceptada!"
-                    contratacionesDirectas = contratacionesDirectas.map { item ->
-                        if (item.id == idContratacion) item.copy(estado = estado) else item
+                    mensajeExito = if (montoPropuesto != null) {
+                        "¡Solicitud aceptada y oferta enviada!"
+                    } else {
+                        "¡Solicitud aceptada!"
                     }
+                    refrescarDirectas(token)
                 } else {
                     mensajeExito = "Solicitud rechazada y notificada al cliente"
                     contratacionesDirectas = contratacionesDirectas.filter { it.id != idContratacion }

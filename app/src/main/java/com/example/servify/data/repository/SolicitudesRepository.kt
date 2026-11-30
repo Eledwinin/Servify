@@ -67,16 +67,21 @@ class SolicitudesRepository(
         }
     }
 
-    // 3. Responder a la Contratación Directa (Aceptar / Rechazar con motivo)
+    // 3. Responder a la Contratación Directa (Aceptar / Contraofertar / Rechazar con motivo)
     suspend fun responderContratacionDirecta(
         token: String,
         idContratacion: Int,
         estado: String,
-        motivo: String? = null
+        motivo: String? = null,
+        montoPropuesto: Double? = null
     ): Result<MensajeResponse> {
         return withContext(Dispatchers.IO) {
             try {
-                val req = ResponderContratacionRequest(estado = estado, motivo = motivo)
+                val req = ResponderContratacionRequest(
+                    estado = estado,
+                    motivo = motivo,
+                    monto_propuesto = montoPropuesto
+                )
                 val respuesta = apiService.responderContratacionDirecta("Bearer $token", idContratacion, req)
                 if (respuesta.isSuccessful && respuesta.body() != null) {
                     Result.success(respuesta.body()!!)
@@ -175,7 +180,7 @@ class SolicitudesRepository(
     ): Result<PaymentSheetResponse> {
         return withContext(Dispatchers.IO) {
             try {
-                Log.d("PAGOS_REPO", "Iniciando creación de PaymentSheet para solicitud $solicitudId, monto: $$monto")
+                Log.d("PAGOS_REPO", "Iniciando creación de PaymentSheet para solicitud $solicitudId, monto:$$monto")
                 val req = CrearPaymentSheetRequest(solicitudId = solicitudId, monto = monto)
                 val respuesta = apiService.crearPaymentSheet("Bearer $token", req)
                 val codigo = respuesta.code()
@@ -185,13 +190,13 @@ class SolicitudesRepository(
                     Result.success(body)
                 } else {
                     val errBody = respuesta.errorBody()?.string() ?: "Sin detalle"
-                    Log.e("PAGOS_REPO", "Error HTTP al crear PaymentSheet ($codigo): $errBody")
+                    Log.e("PAGOS_REPO", "Error HTTP al crear PaymentSheet ($codigo):$errBody")
                     val mensaje = when (codigo) {
                         400 -> "Parámetros de pago inválidos: $errBody"
                         401 -> "Sesión expirada. Por favor vuelve a iniciar sesión."
                         404 -> "Solicitud de servicio no encontrada para pago."
                         500 -> "Error interno del servidor de pagos. Intenta nuevamente."
-                        else -> "Error ($codigo) al preparar el pago: $errBody"
+                        else -> "Error ($codigo) al preparar el pago:$errBody"
                     }
                     Result.failure(Exception(mensaje))
                 }

@@ -76,7 +76,8 @@ data class MiSolicitud(
     @SerializedName("metodo_pago", alternate = ["metodoPago"]) val metodoPago: String? = null,
     @SerializedName("monto_final", alternate = ["montoFinal"]) val montoFinal: Double? = null,
     @SerializedName("codigo_qr_token", alternate = ["codigoQrToken", "qr_token"]) val codigoQrToken: String? = null,
-    @SerializedName("tiene_resena", alternate = ["ya_calificada", "ya_califico", "tieneResena"]) val tieneResena: Boolean = false
+    @SerializedName("tiene_resena", alternate = ["ya_calificada", "ya_califico", "tieneResena"]) val tieneResena: Boolean = false,
+    @SerializedName("conversacion_id") val conversacionId: Int? = null
 )
 
 data class PropuestaItem(

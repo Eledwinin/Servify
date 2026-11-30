@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Delete
@@ -12,12 +13,17 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -347,7 +353,7 @@ fun TarjetaSolicitudMuro(
 @Composable
 fun ItemContratacionDirecta(
     contratacion: ContratacionDirectaResponse,
-    onAceptar: () -> Unit,
+    onAceptar: (montoPropuesto: Double?) -> Unit,
     onRechazar: () -> Unit,
     onEliminar: () -> Unit,
     onIrAlChat: () -> Unit
@@ -355,13 +361,20 @@ fun ItemContratacionDirecta(
     val esAceptada = contratacion.estado.equals("aceptado", ignoreCase = true) ||
             contratacion.estado.equals("aceptada", ignoreCase = true)
 
+    var modoContraoferta by remember { mutableStateOf(false) }
+    var montoContraofertaTexto by remember {
+        mutableStateOf(
+            contratacion.monto_acordado?.takeIf { it > 0.0 }?.let { "%.2f".format(Locale.US, it) } ?: ""
+        )
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = ServifySurface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(14.dp)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -371,7 +384,7 @@ fun ItemContratacionDirecta(
                     AvatarUsuario(
                         nombre = contratacion.cliente_nombre,
                         fotoUrl = contratacion.cliente_foto,
-                        tamano = 36.dp
+                        tamano = 38.dp
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
@@ -395,36 +408,110 @@ fun ItemContratacionDirecta(
 
             Spacer(modifier = Modifier.height(8.dp))
             Text(text = contratacion.descripcion, fontSize = 13.sp, color = ServifyTextTitle)
-            Spacer(modifier = Modifier.height(10.dp))
+
+            Spacer(modifier = Modifier.height(6.dp))
+            val montoCliente = contratacion.monto_acordado
+            Text(
+                text = if (montoCliente != null && montoCliente > 0.0) {
+                    "Presupuesto propuesto: $%.2f".format(Locale.US, montoCliente)
+                } else {
+                    "Presupuesto: A convenir"
+                },
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ServifyBluePrimary
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             if (esAceptada) {
                 Button(
                     onClick = onIrAlChat,
                     modifier = Modifier.fillMaxWidth().height(40.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = ServifyBluePrimary)
                 ) {
                     Text("Abrir Chat con el Cliente 💬", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
-            } else {
+            } else if (modoContraoferta) {
+                OutlinedTextField(
+                    value = montoContraofertaTexto,
+                    onValueChange = { nuevo ->
+                        if (nuevo.isEmpty() || nuevo.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                            montoContraofertaTexto = nuevo
+                        }
+                    },
+                    placeholder = { Text("Ej. 30.00", maxLines = 1, fontSize = 14.sp) },
+                    prefix = { Text("$", fontWeight = FontWeight.Bold) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
-                        onClick = onRechazar,
+                        onClick = { modoContraoferta = false },
                         modifier = Modifier.weight(1f).height(38.dp),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Text("Rechazar", fontSize = 12.sp, color = ServifyDanger)
+                        Text("Cancelar", fontSize = 12.sp, color = ServifyTextMuted, maxLines = 1)
                     }
                     Button(
-                        onClick = onAceptar,
-                        modifier = Modifier.weight(1f).height(38.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ServifyBluePrimary)
+                        onClick = {
+                            val monto = montoContraofertaTexto.toDoubleOrNull()?.takeIf { it > 0.0 }
+                            onAceptar(monto)
+                        },
+                        modifier = Modifier.weight(1.3f).height(38.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ServifyBluePrimary),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Text("Aceptar", fontSize = 12.sp, color = Color.White)
+                        Text("Enviar oferta", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onRechazar,
+                            modifier = Modifier.weight(1f).height(38.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Text("Rechazar", fontSize = 12.sp, color = ServifyDanger, maxLines = 1)
+                        }
+                        Button(
+                            onClick = { onAceptar(contratacion.monto_acordado) },
+                            modifier = Modifier.weight(1f).height(38.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ServifyBluePrimary),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Text("Aceptar", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { modoContraoferta = true },
+                        modifier = Modifier.fillMaxWidth().height(36.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text(
+                            text = "Proponer otro monto",
+                            fontSize = 12.sp,
+                            color = ServifyBluePrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
                     }
                 }
             }

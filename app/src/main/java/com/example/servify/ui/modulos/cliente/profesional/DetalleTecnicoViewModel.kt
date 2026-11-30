@@ -71,7 +71,7 @@ class DetalleTecnicoViewModel(
         }
     }
 
-    fun enviarSolicitudDirecta(categoriaId: Int, descripcion: String) {
+    fun enviarSolicitudDirecta(categoriaId: Int, descripcion: String, montoAcordado: Double? = null) {
         val tecnico = uiState.value.tecnico ?: return
         val token = SessionManager.token ?: run {
             _uiState.update { it.copy(error = "Sesión no válida o expirada") }
@@ -85,7 +85,8 @@ class DetalleTecnicoViewModel(
                 token = token,
                 tecnicoId = tecnico.id,
                 categoriaId = categoriaId,
-                descripcion = descripcion
+                descripcion = descripcion,
+                montoAcordado = montoAcordado
             )
 
             resultado.onSuccess {

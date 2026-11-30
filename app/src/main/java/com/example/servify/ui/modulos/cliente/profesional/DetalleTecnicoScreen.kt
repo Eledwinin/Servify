@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -32,6 +34,7 @@ fun DetalleTecnicoScreen(
 
     var mostrarDialogo by remember { mutableStateOf(false) }
     var descripcionTexto by remember { mutableStateOf("") }
+    var presupuestoTexto by remember { mutableStateOf("") }
 
     LaunchedEffect(idTecnico) {
         viewModel.cargarDetalleTecnico(idTecnico)
@@ -156,17 +159,49 @@ fun DetalleTecnicoScreen(
         val tecnico = state.tecnico!!
         AlertDialog(
             onDismissRequest = { mostrarDialogo = false },
-            title = { Text("Solicitar Servicio a ${tecnico.nombreCompleto}") },
+            containerColor = ServifySurface,
+            shape = RoundedCornerShape(20.dp),
+            title = {
+                Text(
+                    text = "Solicitar Servicio a ${tecnico.nombreCompleto}",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = ServifyTextTitle
+                )
+            },
             text = {
-                Column {
-                    Text("Describe brevemente el trabajo que necesitas:")
-                    Spacer(modifier = Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Describe brevemente el trabajo que necesitas:",
+                        fontSize = 13.sp,
+                        color = ServifyTextMuted
+                    )
                     OutlinedTextField(
                         value = descripcionTexto,
                         onValueChange = { descripcionTexto = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Ej: Necesito reparar la tubería del baño") },
-                        maxLines = 4
+                        placeholder = { Text("Ej: Necesito reparar la tubería del baño", fontSize = 13.sp) },
+                        maxLines = 4,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Text(
+                        text = "Presupuesto propuesto (opcional):",
+                        fontSize = 13.sp,
+                        color = ServifyTextMuted
+                    )
+                    OutlinedTextField(
+                        value = presupuestoTexto,
+                        onValueChange = { nuevo ->
+                            if (nuevo.isEmpty() || nuevo.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                                presupuestoTexto = nuevo
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Ej. 25.00", maxLines = 1, fontSize = 14.sp) },
+                        singleLine = true,
+                        prefix = { Text("$", fontWeight = FontWeight.Bold) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        shape = RoundedCornerShape(12.dp)
                     )
                 }
             },
@@ -175,17 +210,28 @@ fun DetalleTecnicoScreen(
                     onClick = {
                         if (descripcionTexto.isNotBlank()) {
                             val categoriaIdReal = tecnico.categoriaId ?: 1
-                            viewModel.enviarSolicitudDirecta(categoriaIdReal, descripcionTexto)
+                            val montoParsed = presupuestoTexto.toDoubleOrNull()?.takeIf { it > 0.0 }
+                            viewModel.enviarSolicitudDirecta(categoriaIdReal, descripcionTexto, montoParsed)
                             mostrarDialogo = false
+                            descripcionTexto = ""
+                            presupuestoTexto = ""
                         }
-                    }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ServifyBluePrimary)
                 ) {
-                    Text("Enviar Solicitud")
+                    Text("Enviar Solicitud", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { mostrarDialogo = false }) {
-                    Text("Cancelar")
+                TextButton(
+                    onClick = {
+                        mostrarDialogo = false
+                        descripcionTexto = ""
+                        presupuestoTexto = ""
+                    }
+                ) {
+                    Text("Cancelar", color = ServifyTextMuted)
                 }
             }
         )

@@ -99,17 +99,46 @@ fun ChatScreen(
         }
     }
 
-    val hayAcuerdoCerrado by remember {
+    val nombreMostrado by remember(
+        nombreOtro,
+        viewModel.perfilProfesionalOtro?.nombreCompleto,
+        viewModel.perfilClienteOtro?.nombre
+    ) {
         derivedStateOf {
-            viewModel.acuerdoCerrado || viewModel.mensajes.any { m ->
-                m.estadoOferta.equals("aceptada", ignoreCase = true) ||
-                        (m.tipo == "sistema" && m.contenido.contains("acuerdo cerrado", ignoreCase = true))
+            when {
+                nombreOtro.isNotBlank() -> nombreOtro
+                !viewModel.perfilProfesionalOtro?.nombreCompleto.isNullOrBlank() ->
+                    viewModel.perfilProfesionalOtro!!.nombreCompleto
+                !viewModel.perfilClienteOtro?.nombre.isNullOrBlank() ->
+                    viewModel.perfilClienteOtro!!.nombre
+                else -> "Usuario"
+            }
+        }
+    }
+
+    val hayAcuerdoCerrado by remember(viewModel.acuerdoCerrado, viewModel.mensajes) {
+        derivedStateOf {
+            val ultimaOfertaRechazada = viewModel.mensajes
+                .lastOrNull { it.tipo == "oferta" || it.contenido.startsWith("Propuesta de oferta") }
+                ?.estadoOferta.equals("rechazada", ignoreCase = true)
+
+            if (ultimaOfertaRechazada) {
+                false
+            } else {
+                viewModel.acuerdoCerrado || viewModel.mensajes.any { m ->
+                    m.estadoOferta.equals("aceptada", ignoreCase = true)
+                }
             }
         }
     }
 
     LaunchedEffect(conversacionId) { viewModel.iniciar(conversacionId) }
 
+    LaunchedEffect(idObjetivo, nombreOtro) {
+        if (nombreOtro.isBlank() && idObjetivo > 0) {
+            viewModel.cargarPerfilOtro(idObjetivo)
+        }
+    }
     LaunchedEffect(viewModel.mensajeError) {
         viewModel.mensajeError?.let {
             Toast.makeText(context, it, Toast.LENGTH_LONG).show()
@@ -143,7 +172,7 @@ fun ChatScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(contentAlignment = Alignment.BottomEnd) {
                             AvatarUsuario(
-                                nombre = nombreOtro,
+                                nombre = nombreMostrado,
                                 fotoUrl = fotoOtro ?: SessionManager.fotosConversaciones[conversacionId] ?: viewModel.fotoOtro,
                                 tamano = 40.dp
                             )
@@ -161,7 +190,7 @@ fun ChatScreen(
                         Spacer(Modifier.width(12.dp))
                         Column(verticalArrangement = Arrangement.Center) {
                             Text(
-                                nombreOtro,
+                                nombreMostrado,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
                                 color = ServifyTextTitle
@@ -467,7 +496,7 @@ fun ChatScreen(
             title = { Text("Reportar usuario", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = ServifyTextTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Cuéntanos qué pasó con $nombreOtro para que podamos revisarlo.", fontSize = 13.sp, color = ServifyTextMuted)
+                    Text("Cuéntanos qué pasó con $nombreMostrado para que podamos revisarlo.", fontSize = 13.sp, color = ServifyTextMuted)
                     OutlinedTextField(
                         value = motivo,
                         onValueChange = { motivo = it },
@@ -554,7 +583,7 @@ fun ChatScreen(
             onDismissRequest = { },
             icon = { Icon(if (tipoVideoLlamadaEntrante) Icons.Default.Videocam else Icons.Default.Call, null, tint = ServifyBluePrimary, modifier = Modifier.size(36.dp)) },
             title = { Text(if (tipoVideoLlamadaEntrante) "Videollamada entrante" else "Llamada de voz entrante", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = ServifyTextTitle) },
-            text = { Text("$nombreOtro te está llamando...", fontSize = 14.sp, color = ServifyTextMuted, textAlign = TextAlign.Center) },
+            text = { Text("$nombreMostrado te está llamando...", fontSize = 14.sp, color = ServifyTextMuted, textAlign = TextAlign.Center) },
             confirmButton = {
                 Button(
                     onClick = {
