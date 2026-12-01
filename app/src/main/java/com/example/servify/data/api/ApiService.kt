@@ -346,6 +346,12 @@ interface ApiService {
         @Header("Authorization") token: String
     ): Response<GananciasResumen>
 
+    @POST("api/solicitudes/{id}/ignorar")
+    suspend fun ignorarSolicitud(
+        @Header("Authorization") token: String,
+        @Path("id") id: Int
+    ): Response<MensajeResponse>
+
     // MÓDULO ADMINISTRADOR
     @GET("api/admin/dashboard")
     suspend fun getDashboardStats(

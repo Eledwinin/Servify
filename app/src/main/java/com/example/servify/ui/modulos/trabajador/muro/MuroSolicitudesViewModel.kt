@@ -94,7 +94,7 @@ class MuroSolicitudesViewModel(
                     Log.e("MURO", "Código $code:$err")
                     mensajeError = "Error $code al cargar solicitudes"
                 } else {
-                    solicitudes = listaPub
+                    solicitudes = listaPub.filterNot { it.id in SessionManager.solicitudesIgnoradas }
                 }
 
                 cargarCategorias()
@@ -147,7 +147,7 @@ class MuroSolicitudesViewModel(
                     }
                 }
                 if (err == null) {
-                    solicitudes = listaPub
+                    solicitudes = listaPub.filterNot { it.id in SessionManager.solicitudesIgnoradas }
                 }
 
                 cargarCategorias()
@@ -265,7 +265,23 @@ class MuroSolicitudesViewModel(
     }
 
     fun ignorar(id: Int) {
-        solicitudes = solicitudes.filter { it.id != id }
+        SessionManager.solicitudesIgnoradas.add(id)
+        solicitudes = solicitudes.filterNot { it.id == id }
+        mensajeExito = "Solicitud ignorada"
+
+        val token = SessionManager.token ?: return
+        viewModelScope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    RetrofitClient.instance.ignorarSolicitud("Bearer $token", id)
+                }
+                if (!res.isSuccessful) {
+                    Log.e("IGNORAR", "Código ${res.code()}: ${res.errorBody()?.string()}")
+                }
+            } catch (e: Exception) {
+                Log.e("IGNORAR", "Error de red al ignorar solicitud $id: ${e.message}")
+            }
+        }
     }
 
     fun postular(

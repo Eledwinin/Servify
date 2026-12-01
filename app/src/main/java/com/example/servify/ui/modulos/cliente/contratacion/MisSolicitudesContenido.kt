@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarToday
@@ -376,7 +377,10 @@ fun MisSolicitudesContenido(
                         }
                     }
                 } else {
-                    items(listaActual, key = { it.id }) { s ->
+                    itemsIndexed(
+                        items = listaActual,
+                        key = { index, s -> "${index}_${s.id}_${s.estado}_${s.tecnicoId ?: 0}" }
+                    ) { _, s ->
                         val estadoLower = s.estado.lowercase()
                         val esDirectaRechazada = pestañaSeleccionada == 2 &&
                                 estadoLower in listOf("rechazada", "rechazado")
@@ -449,11 +453,7 @@ fun MisSolicitudesContenido(
                                         }
 
                                         else -> {
-                                            if (idTecnico != null) {
-                                                navController.navigate(Rutas.DetalleTecnico.crearRuta(idTecnico))
-                                            } else {
-                                                navController.navigate(Rutas.PropuestasSolicitud.crearRuta(s.id))
-                                            }
+                                            navController.navigate(Rutas.PropuestasSolicitud.crearRuta(s.id))
                                         }
                                     }
                                 },

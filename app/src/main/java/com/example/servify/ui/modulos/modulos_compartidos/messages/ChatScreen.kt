@@ -54,7 +54,7 @@ fun horaDe(iso: String?): String {
         val entrada = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
             .apply { timeZone = TimeZone.getTimeZone("UTC") }
         SimpleDateFormat("HH:mm", Locale.getDefault()).format(entrada.parse(iso.take(19))!!)
-    } catch (e: Exception) { "" }
+    } catch (_: Exception) { "" }
 }
 
 private fun fechaCorta(iso: String?): String {
@@ -63,7 +63,7 @@ private fun fechaCorta(iso: String?): String {
         val entrada = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val salida = SimpleDateFormat("dd MMM yyyy", Locale("es", "ES"))
         salida.format(entrada.parse(iso.take(10))!!)
-    } catch (e: Exception) { iso.take(10) }
+    } catch (_: Exception) { iso.take(10) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -131,6 +131,9 @@ fun ChatScreen(
             }
         }
     }
+
+    val trabajoTerminado = viewModel.trabajoTerminado
+    val trabajoCompletadoEsperandoQr = !trabajoTerminado && viewModel.activa && viewModel.trabajoCompletadoEsperandoQr
 
     LaunchedEffect(conversacionId) { viewModel.iniciar(conversacionId) }
 
@@ -256,13 +259,16 @@ fun ChatScreen(
                                 leadingIcon = { Icon(Icons.Default.DeleteSweep, null, tint = ServifyTextMuted) },
                                 onClick = { menuAbierto = false; confirmar = "vaciar" }
                             )
-                            if (viewModel.activa) {
+                            if (viewModel.activa && !trabajoCompletadoEsperandoQr && !trabajoTerminado) {
                                 DropdownMenuItem(
                                     text = { Text("Cancelar acuerdo", color = ServifyDanger) },
                                     leadingIcon = { Icon(Icons.Default.DeleteOutline, null, tint = ServifyDanger) },
-                                    onClick = { menuAbierto = false; confirmar = "cancelar" }
+                                    onClick = {
+                                        menuAbierto = false
+                                        confirmar = "cancelar"
+                                    }
                                 )
-                            } else {
+                            } else if (!viewModel.activa && !trabajoTerminado) {
                                 DropdownMenuItem(
                                     text = { Text("Eliminar chat", color = ServifyDanger) },
                                     leadingIcon = { Icon(Icons.Default.DeleteOutline, null, tint = ServifyDanger) },
@@ -284,20 +290,60 @@ fun ChatScreen(
                 .padding(padding)
                 .imePadding()
         ) {
-            if (hayAcuerdoCerrado && viewModel.activa) {
-                Surface(color = Color(0xFFCCFBF1), modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = "Ya han llegado a un acuerdo económico",
-                            fontSize = 13.sp,
-                            color = Color(0xFF0F766E),
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
+            when {
+                trabajoTerminado -> {
+                    Surface(color = Color(0xFFDCFCE7), modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = "TRABAJO TERMINADO",
+                                fontSize = 13.sp,
+                                color = Color(0xFF15803D),
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+
+                viewModel.verificandoEstadoQr -> Unit
+
+                trabajoCompletadoEsperandoQr -> {
+                    Surface(color = Color(0xFFDBEAFE), modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = "El trabajo ha sido completado. Esperando escanear el QR.",
+                                fontSize = 13.sp,
+                                color = Color(0xFF1E40AF),
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+
+                hayAcuerdoCerrado && viewModel.activa -> {
+                    Surface(color = Color(0xFFCCFBF1), modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = "Ya han llegado a un acuerdo económico",
+                                fontSize = 13.sp,
+                                color = Color(0xFF0F766E),
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
             }
@@ -407,7 +453,7 @@ fun ChatScreen(
                 }
             }
 
-            if (!viewModel.activa) {
+            if (!viewModel.activa && !trabajoTerminado) {
                 Surface(color = ServifyPendingBg, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
@@ -450,7 +496,7 @@ fun ChatScreen(
                             shape = RoundedCornerShape(24.dp),
                             maxLines = 4,
                             trailingIcon = {
-                                if (!hayAcuerdoCerrado) {
+                                if (!hayAcuerdoCerrado && !trabajoTerminado) {
                                     IconButton(onClick = { mostrarModalOferta = true }) {
                                         Icon(Icons.Default.Add, contentDescription = "Proponer precio", tint = ServifyTextMuted, modifier = Modifier.size(22.dp))
                                     }
@@ -482,7 +528,7 @@ fun ChatScreen(
         }
     }
 
-    if (mostrarModalOferta && !hayAcuerdoCerrado && viewModel.activa) {
+    if (mostrarModalOferta && !hayAcuerdoCerrado && !trabajoTerminado && viewModel.activa) {
         ModalProponerPrecio(
             onDismiss = { mostrarModalOferta = false },
             onEnviar = { monto -> viewModel.enviarOferta(monto); mostrarModalOferta = false }

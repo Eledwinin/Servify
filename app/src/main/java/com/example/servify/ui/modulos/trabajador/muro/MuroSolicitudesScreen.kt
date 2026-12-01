@@ -9,27 +9,40 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -49,6 +62,8 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.net.URLEncoder
 import java.util.Locale
 
@@ -84,7 +99,7 @@ fun obtenerDireccionTextoTecnico(context: Context, lat: Double, lng: Double, onR
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun MuroSolicitudesScreen(
     navController: NavController,
@@ -92,10 +107,19 @@ fun MuroSolicitudesScreen(
 ) {
     val esVip = SessionManager.esVip
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val coroutineScope = rememberCoroutineScope()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val listState = rememberLazyListState()
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+
+    val imeBottomDp = with(density) { WindowInsets.ime.getBottom(this).toDp() }
     val listaSolicitudes = viewModel.solicitudes
     val contratacionesDirectas = viewModel.contratacionesDirectas
 
     var categoriaSeleccionada by remember { mutableStateOf("Todas") }
+    var textoBusqueda by remember { mutableStateOf("") }
     var mostrarModalDirectas by remember { mutableStateOf(false) }
 
     var tienePermisoUbicacion by remember { mutableStateOf(false) }
@@ -231,9 +255,20 @@ fun MuroSolicitudesScreen(
         }
     }
 
-    val solicitudesFiltradas = remember(listaSolicitudes, categoriaSeleccionada) {
-        if (categoriaSeleccionada == "Todas") listaSolicitudes
-        else listaSolicitudes.filter { it.categoriaNombre.equals(categoriaSeleccionada, ignoreCase = true) }
+    val solicitudesFiltradas = remember(listaSolicitudes, categoriaSeleccionada, textoBusqueda) {
+        val consulta = textoBusqueda.trim().lowercase(Locale.getDefault())
+        listaSolicitudes.filter { solicitud ->
+            val coincideCategoria = categoriaSeleccionada == "Todas" ||
+                    solicitud.categoriaNombre.equals(categoriaSeleccionada, ignoreCase = true)
+
+            val coincideTexto = consulta.isEmpty() ||
+                    solicitud.titulo.lowercase(Locale.getDefault()).contains(consulta) ||
+                    solicitud.descripcion.lowercase(Locale.getDefault()).contains(consulta) ||
+                    solicitud.categoriaNombre.lowercase(Locale.getDefault()).contains(consulta) ||
+                    (solicitud.clienteNombre?.lowercase(Locale.getDefault())?.contains(consulta) == true)
+
+            coincideCategoria && coincideTexto
+        }
     }
 
     Scaffold(
@@ -281,7 +316,8 @@ fun MuroSolicitudesScreen(
                 }
             )
         },
-        containerColor = ServifyBackground
+        containerColor = ServifyBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { paddingValues ->
         ServifyPullToRefreshBox(
             isRefreshing = viewModel.isRefreshing,
@@ -294,11 +330,12 @@ fun MuroSolicitudesScreen(
                 .padding(paddingValues)
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(bottom = 24.dp)
+                contentPadding = PaddingValues(bottom = 24.dp + imeBottomDp)
             ) {
                 item {
                     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
@@ -396,6 +433,67 @@ fun MuroSolicitudesScreen(
                 }
 
                 item {
+                    OutlinedTextField(
+                        value = textoBusqueda,
+                        onValueChange = { textoBusqueda = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bringIntoViewRequester(bringIntoViewRequester)
+                            .onFocusChanged { focusState ->
+                                if (focusState.isFocused) {
+                                    coroutineScope.launch {
+                                        delay(180)
+                                        bringIntoViewRequester.bringIntoView()
+                                    }
+                                }
+                            },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        placeholder = {
+                            Text(
+                                text = "Buscar por título, descripción o categoría...",
+                                fontSize = 13.sp,
+                                color = ServifyTextMuted
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "Buscar solicitud",
+                                tint = ServifyBluePrimary
+                            )
+                        },
+                        trailingIcon = {
+                            if (textoBusqueda.isNotEmpty()) {
+                                IconButton(onClick = { textoBusqueda = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Limpiar búsqueda",
+                                        tint = ServifyTextMuted
+                                    )
+                                }
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                            }
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = ServifySurface,
+                            unfocusedContainerColor = ServifySurface,
+                            focusedTextColor = ServifyTextTitle,
+                            unfocusedTextColor = ServifyTextTitle,
+                            cursorColor = ServifyBluePrimary,
+                            focusedBorderColor = ServifyBluePrimary,
+                            unfocusedBorderColor = ServifyBorder.copy(alpha = 0.7f)
+                        )
+                    )
+                }
+
+                item {
                     val categoriasDinamicas = remember(viewModel.categorias, listaSolicitudes) {
                         val desdeApi = viewModel.categorias.map { it.nombre }
                         val desdeSolicitudes = listaSolicitudes
@@ -454,7 +552,15 @@ fun MuroSolicitudesScreen(
                 } else if (solicitudesFiltradas.isEmpty()) {
                     item {
                         Box(modifier = Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
-                            Text("No hay solicitudes disponibles en esta categoría", color = ServifyTextMuted, fontSize = 13.sp)
+                            Text(
+                                text = if (textoBusqueda.isNotBlank()) {
+                                    "No se encontraron solicitudes para \"${textoBusqueda.trim()}\""
+                                } else {
+                                    "No hay solicitudes disponibles en esta categoría"
+                                },
+                                color = ServifyTextMuted,
+                                fontSize = 13.sp
+                            )
                         }
                     }
                 } else {

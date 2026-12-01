@@ -24,6 +24,9 @@ class PropuestasViewModel : ViewModel() {
     private var solicitudActual = 0
 
     fun cargar(solicitudId: Int) {
+        if (solicitudActual != solicitudId) {
+            propuestas = emptyList()
+        }
         solicitudActual = solicitudId
         val token = SessionManager.token ?: return
         viewModelScope.launch {

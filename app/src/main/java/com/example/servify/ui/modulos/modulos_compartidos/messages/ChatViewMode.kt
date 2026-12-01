@@ -11,6 +11,8 @@ import com.example.servify.data.PresenciaManager
 import com.example.servify.data.SessionManager
 import com.example.servify.data.api.RetrofitClient
 import com.example.servify.data.model.Mensaje
+import com.example.servify.data.model.MiPostulacion
+import com.example.servify.data.model.MiSolicitud
 import com.example.servify.data.model.PerfilCliente
 import com.example.servify.data.model.ProfesionalPerfil
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +32,12 @@ class ChatViewModel : ViewModel() {
     var otroEstaEnLinea by mutableStateOf(false)
         private set
     var acuerdoCerrado by mutableStateOf(false)
+        private set
+    var trabajoCompletadoEsperandoQr by mutableStateOf(false)
+        private set
+    var trabajoTerminado by mutableStateOf(false)
+        private set
+    var verificandoEstadoQr by mutableStateOf(false)
         private set
     var fotoOtro by mutableStateOf<String?>(null)
     var llamadaEntrante by mutableStateOf<Pair<Int, Boolean>?>(null)
@@ -85,6 +93,9 @@ class ChatViewModel : ViewModel() {
         s.onMensaje = { m ->
             viewModelScope.launch {
                 agregar(m)
+                if (esMensajeDeQrOCompletado(m)) {
+                    trabajoCompletadoEsperandoQr = activa && !trabajoTerminado
+                }
                 if (m.emisorId != miId) {
                     if (m.emisorId > 0) {
                         otroId = m.emisorId
@@ -138,6 +149,9 @@ class ChatViewModel : ViewModel() {
             viewModelScope.launch {
                 activa = false
                 acuerdoCerrado = false
+                trabajoCompletadoEsperandoQr = false
+                trabajoTerminado = false
+                verificandoEstadoQr = false
             }
         }
 
@@ -146,6 +160,14 @@ class ChatViewModel : ViewModel() {
     }
 
     fun cancelarAcuerdo() {
+        if (trabajoTerminado) {
+            mensajeError = "El trabajo ya fue completado"
+            return
+        }
+        if (trabajoCompletadoEsperandoQr) {
+            mensajeError = "El trabajo ya fue completado y está esperando escaneo de QR"
+            return
+        }
         val token = SessionManager.token ?: return
         viewModelScope.launch {
             try {
@@ -155,6 +177,8 @@ class ChatViewModel : ViewModel() {
                 if (res.isSuccessful) {
                     activa = false
                     acuerdoCerrado = false
+                    trabajoCompletadoEsperandoQr = false
+                    trabajoTerminado = false
                 } else {
                     mensajeError = "No se pudo cancelar el acuerdo (${res.code()})"
                 }
@@ -214,9 +238,13 @@ class ChatViewModel : ViewModel() {
             }
             if (ok && body != null) {
                 activa = body.activa
+                if (!trabajoTerminado && !trabajoCompletadoEsperandoQr) {
+                    verificandoEstadoQr = true
+                }
                 val hayAceptadaLocal = mensajes.any { it.estadoOferta.equals("aceptada", ignoreCase = true) }
-                acuerdoCerrado = if (!body.activa) false else (body.acuerdoCerrado || hayAceptadaLocal)
+                acuerdoCerrado = if (!body.activa || trabajoTerminado) false else (body.acuerdoCerrado || hayAceptadaLocal)
                 body.mensajes.forEach { agregar(it) }
+
                 val ultimoMensajeOtro = mensajes.lastOrNull { it.emisorId != miId && it.emisorId > 0 }
                 if (ultimoMensajeOtro != null) {
                     if (otroId == 0) otroId = ultimoMensajeOtro.emisorId
@@ -225,13 +253,156 @@ class ChatViewModel : ViewModel() {
                 if (otroId <= 0) {
                     resolverOtroIdDesdeConversaciones(token)
                 }
+                verificarEstadoQrDeSolicitud(token)
                 marcarLeidos()
             } else {
+                verificandoEstadoQr = false
                 mensajeError = "Error $code al cargar el chat"
             }
         } catch (e: Exception) {
+            verificandoEstadoQr = false
             mensajeError = "Error de conexión: ${e.message}"
         }
+    }
+
+    private suspend fun verificarEstadoQrDeSolicitud(token: String) {
+        verificandoEstadoQr = true
+        try {
+            trabajoCompletadoEsperandoQr = false
+            trabajoTerminado = false
+
+            val bearer = "Bearer $token"
+
+            // 1. Agenda del técnico
+            try {
+                val resAgenda = withContext(Dispatchers.IO) {
+                    RetrofitClient.instance.obtenerAgendaTecnico(bearer)
+                }
+                if (resAgenda.isSuccessful) {
+                    val itemAgenda = resAgenda.body()?.firstOrNull { it.conversacion_id == conversacionId }
+                    if (itemAgenda != null) {
+                        if (esEstadoCompletado(itemAgenda.estado_solicitud)) {
+                            trabajoTerminado = true
+                            acuerdoCerrado = false
+                            return
+                        }
+                        if (activa && esEstadoEsperandoQr(itemAgenda.estado_solicitud)) {
+                            trabajoCompletadoEsperandoQr = true
+                            return
+                        }
+                    }
+                }
+            } catch (_: Exception) { }
+
+            // 2. Postulaciones del técnico
+            try {
+                val resPost = withContext(Dispatchers.IO) {
+                    RetrofitClient.instance.obtenerMisPostulaciones(bearer)
+                }
+                if (resPost.isSuccessful) {
+                    val postulaciones: List<MiPostulacion> = resPost.body().orEmpty()
+                    val matchTerminado = postulaciones.any { post ->
+                        post.conversacionId == conversacionId &&
+                                (esEstadoCompletado(post.estadoSolicitud) || esEstadoCompletado(post.estado))
+                    }
+                    if (matchTerminado) {
+                        trabajoTerminado = true
+                        acuerdoCerrado = false
+                        return
+                    }
+                    if (activa) {
+                        val matchPost = postulaciones.any { post ->
+                            post.conversacionId == conversacionId &&
+                                    (esEstadoEsperandoQr(post.estadoSolicitud) || esEstadoEsperandoQr(post.estado))
+                        }
+                        if (matchPost) {
+                            trabajoCompletadoEsperandoQr = true
+                            return
+                        }
+                    }
+                }
+            } catch (_: Exception) { }
+
+            // 3. Solicitudes del cliente
+            try {
+                val resSol = withContext(Dispatchers.IO) {
+                    RetrofitClient.instance.obtenerMisSolicitudes(bearer)
+                }
+                if (resSol.isSuccessful) {
+                    val solicitudes: List<MiSolicitud> = resSol.body().orEmpty()
+                    val matchSolTerminada = solicitudes.any { sol ->
+                        sol.conversacionId == conversacionId && esEstadoCompletado(sol.estado)
+                    }
+                    if (matchSolTerminada) {
+                        trabajoTerminado = true
+                        acuerdoCerrado = false
+                        return
+                    }
+                    if (activa) {
+                        val matchDirecto = solicitudes.any { sol ->
+                            sol.conversacionId == conversacionId && esEstadoEsperandoQr(sol.estado)
+                        }
+                        if (matchDirecto) {
+                            trabajoCompletadoEsperandoQr = true
+                            return
+                        }
+                        val matchPorTecnico = solicitudes.any { sol ->
+                            esEstadoEsperandoQr(sol.estado) &&
+                                    (sol.conversacionId == null || sol.conversacionId == conversacionId) &&
+                                    (otroId <= 0 || sol.tecnicoId == null || sol.tecnicoId == otroId)
+                        }
+                        if (matchPorTecnico) {
+                            trabajoCompletadoEsperandoQr = true
+                            return
+                        }
+                    }
+                }
+            } catch (_: Exception) { }
+
+            if (activa && mensajes.any { esMensajeDeQrOCompletado(it) }) {
+                trabajoCompletadoEsperandoQr = true
+            }
+        } finally {
+            verificandoEstadoQr = false
+        }
+    }
+
+    private fun esEstadoCompletado(estado: String?): Boolean {
+        if (estado.isNullOrBlank()) return false
+        val norm = estado.trim().uppercase()
+        return norm == "COMPLETADO" || norm == "COMPLETADA" || norm.contains("COMPLETAD")
+    }
+
+    private fun esMensajeDeQrOCompletado(m: Mensaje): Boolean {
+        val esSistema = m.tipo.equals("sistema", ignoreCase = true) || m.tipo.equals("evento", ignoreCase = true)
+        return esSistema && (
+                m.contenido.contains("esperando", ignoreCase = true) && m.contenido.contains("qr", ignoreCase = true) ||
+                        m.contenido.contains("escanear el qr", ignoreCase = true) ||
+                        m.contenido.contains("escaneo de qr", ignoreCase = true) ||
+                        m.contenido.contains("por validar", ignoreCase = true)
+                )
+    }
+
+    private fun esEstadoEsperandoQr(estado: String?): Boolean {
+        if (estado.isNullOrBlank()) return false
+        val norm = estado.trim().uppercase()
+        if (
+            norm.contains("CANCEL") ||
+            norm.contains("COMPLET") ||
+            norm.contains("EN_PROCESO") ||
+            norm.contains("EN PROCESO") ||
+            norm.contains("PENDIENTE") ||
+            norm.contains("ABIERTA") ||
+            norm.contains("DISPONIBLE")
+        ) {
+            return false
+        }
+        return norm.contains("ESPERANDO") ||
+                norm.contains("ESCANEO") ||
+                norm.contains("POR_VALIDAR") ||
+                norm.contains("VALIDAR_QR") ||
+                norm.contains("POR_ESCANEAR") ||
+                norm.contains("QR")
     }
 
     private suspend fun resolverOtroIdDesdeConversaciones(token: String) {
@@ -328,7 +499,7 @@ class ChatViewModel : ViewModel() {
         val payload = token.split(".")[1]
         val json = String(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP))
         JSONObject(json).optInt("id")
-    } catch (e: Exception) { 0 }
+    } catch (_: Exception) { 0 }
 
     override fun onCleared() {
         socket?.desconectar()

@@ -116,8 +116,13 @@ fun PerfilTecnicoContenido(
             Insignia("${perfil.anosExperiencia} años de experiencia", ServifyCianSoft, ServifyBluePrimary)
             if (perfil.trabajosCompletados > 0)
                 Insignia("${perfil.trabajosCompletados} trabajos completados", Color(0xFFE0E7FF), Color(0xFF4338CA))
-            if (perfil.esVip == 1)
+
+            val plan = perfil.tipoPlan?.trim()?.uppercase().orEmpty()
+            if (plan.contains("SEMANAL")) {
+                Insignia("📅 Plan Semanal", Color(0xFFDCFCE7), Color(0xFF15803D))
+            } else if (plan.contains("VIP") || (plan.isEmpty() && perfil.esVip == 1)) {
                 Insignia("⭐ VIP", ServifyPendingBg, ServifyPendingText)
+            }
         }
 
         Seccion("Sobre mí") {
