@@ -24,17 +24,60 @@ android {
         }
         val agoraAppId = localProps.getProperty("AGORA_APP_ID") ?: ""
         buildConfigField("String", "AGORA_APP_ID", "\"$agoraAppId\"")
+
+        // Solo arquitecturas de teléfonos Android reales (excluye x86 y x86_64 de emuladores)
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+
+        // Conservar únicamente cadenas de idioma español e inglés
+        resourceConfigurations += listOf("es", "en")
+    }
+
+    signingConfigs {
+        val keystorePropsFile = rootProject.file("keystore.properties")
+        if (keystorePropsFile.exists()) {
+            create("release") {
+                val props = Properties()
+                keystorePropsFile.inputStream().use { props.load(it) }
+                storeFile = rootProject.file(props.getProperty("storeFile"))
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
+
+    packaging {
+        resources {
+            excludes += listOf(
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE",
+                "META-INF/LICENSE.txt",
+                "META-INF/LICENSE.md",
+                "META-INF/LICENSE-notice.md",
+                "META-INF/NOTICE",
+                "META-INF/NOTICE.txt",
+                "META-INF/NOTICE.md",
+                "META-INF/*.kotlin_module",
+                "META-INF/versions/**",
+                "DebugProbesKt.bin"
+            )
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -50,17 +93,15 @@ dependencies {
     // Librería para GENERAR el QR en pantalla (Cliente)
     implementation("com.google.zxing:core:3.5.2")
 
-// Librería para ESCANEAR el QR con la cámara (Técnico - JourneyApps ZXing Embedded)
+    // Librería para ESCANEAR el QR con la cámara (Técnico - JourneyApps ZXing Embedded)
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
-    //sdk de mapa
+    // SDK de mapa (MapLibre)
     implementation("org.maplibre.gl:android-sdk:11.5.1")
 
-    //dependencia para la localizacion
+    // Dependencia para la localización
     implementation("com.google.android.gms:play-services-location:21.1.0")
-    //dependencias para la api retrofit
-    implementation("com.squareup.retrofit2:retrofit:2.9.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
@@ -78,22 +119,16 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     implementation("androidx.navigation:navigation-compose:2.8.0")
-
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.5")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.5")
     implementation("androidx.compose.material:material-icons-extended:1.7.0")
 
-    //Corrutinas para llamadas asíncronas
+    // Corrutinas para llamadas asíncronas
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-
-    // firebase Authentication
-    implementation(platform("com.google.firebase:firebase-bom:33.3.0"))
-    implementation("com.google.firebase:firebase-auth-ktx")
 
     // Retrofit + Gson (Para consumir API y base de datos MySQL)
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
-    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
 
     // Para cargar fotos de perfil y averías desde URLs
     implementation("io.coil-kt:coil-compose:2.7.0")
@@ -111,7 +146,8 @@ dependencies {
     implementation("androidx.camera:camera-view:$camerax")
     implementation("com.google.mlkit:face-detection:16.1.7")
 
-    implementation("io.agora.rtc:full-sdk:4.3.0")
+    // Agora Lite SDK: incluye audio y videollamadas estándar sin extensiones AI pesadas (~8-10 MB vs ~55 MB/ABI)
+    implementation("io.agora.rtc:lite-sdk:4.6.4")
 
     // Stripe Android SDK para PaymentSheet
     implementation("com.stripe:stripe-android:20.50.0")
